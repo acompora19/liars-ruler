@@ -40,6 +40,7 @@ html{color-scheme:light;-webkit-text-size-adjust:100%}
 [hidden]{display:none!important}
 body{margin:0;background:var(--canvas);color:var(--ink);font-family:var(--font-body);font-size:17px;line-height:1.5;padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
 body.locked{overflow:hidden}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--paper);z-index:150}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 a{color:inherit}
@@ -194,7 +195,7 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
     </div>
     <div class="plate">
       <span class="label">Measure a fish</span>
-      <h2>Ball beside the fish. One photo.</h2>
+      <h2>Ball against the fish. One photo.</h2>
       <button class="btn go big" id="takeBtn" type="button">Take a photo</button>
       <button class="btn quiet big" id="pickBtn" type="button">Pick one from your photos</button>
       <input class="vh" id="fileCam" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
@@ -353,14 +354,15 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 
 <template id="tipsTpl">
   <ol class="tips">
-    <li><span>Lay the ball <strong>touching the fish</strong>, about halfway down its body.</span></li>
-    <li><span>Hold the phone <strong>straight over the fish</strong>, not at an angle.</span></li>
-    <li><span>Step back and use the <strong>2× lens</strong>. Skip the 0.5× wide lens; it bends straight lines near the edges.</span></li>
-    <li><span>Keep the <strong>whole fish and the ball in frame</strong>, with the fish filling most of it.</span></li>
-    <li><span>The ball should sit about <strong>as high as the middle of the fish's side</strong>. Much lower or higher and the length comes out a little off.</span></li>
-    <li><span>Keep the ball <strong>out of the glare</strong> if you can, so its edge is easy to see.</span></li>
+    <li><span>Hold the fish <strong>side-on to the camera</strong>, level and as straight as you can.</span></li>
+    <li><span>Hold the ball <strong>right against the fish</strong>, the same distance from the camera. Not out in front, not tucked behind.</span></li>
+    <li><span>Keep <strong>fingers off the ball's edge</strong>. Let it hang from its cord or pinch it from behind, so most of its round outline shows.</span></li>
+    <li><span>Whoever takes the photo: <strong>step back and use the 2× lens</strong>, phone at the fish's height, aimed square at its middle. Skip the 0.5× wide lens; it bends straight lines near the edges.</span></li>
+    <li><span>Get the <strong>whole fish and the whole ball in frame</strong>, with the fish filling most of it.</span></li>
+    <li><span>Fish in the net or on the deck instead? <strong>Lay the ball touching it</strong> and shoot from straight above.</span></li>
   </ol>
-  <p class="fine">For legal size limits or slot rules, measure on a real measuring board. This app is for logging and bragging.</p>
+  <p class="fine"><strong>Why the ball has to stay with the fish:</strong> a ball closer to the camera than the fish makes the fish read short. A ball behind the fish makes it read long.</p>
+  <p class="hint" style="margin-top:8px">For legal size limits or slot rules, measure on a real measuring board. This app is for logging and bragging.</p>
 </template>
 
 <div id="busy" hidden>Opening photo…</div>
@@ -369,7 +371,7 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <script type="module">
 import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, fitCircle, fitErrFor, fmtLength, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize } from "./ruler-core.js";
 
-const VERSION = "lr-v2"; // keep in step with sw.js
+const VERSION = "lr-v3"; // keep in step with sw.js
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -826,10 +828,10 @@ function syncPanel() {
   if (ball) {
     let hint;
     if (!ed.located) hint = "Tap the ball in the photo.";
-    else if (ed.mode === "drag") hint = "Drag the white dots until the circle hugs the ball's edge. Drag the middle cross to move it. Pinch to zoom.";
+    else if (ed.mode === "drag") hint = "Drag the white dots until the circle hugs the ball's edge. Drag the middle cross to move it. Pinch to zoom. Fingers hiding part of it? Try Tap the edge.";
     else if (ed.fit && ed.fit.ok) hint = `Circle fits your ${ed.edge.length} taps. Add more, or drag a spot to fix it.`;
     else if (ed.edge.length >= 3 && ed.fit) hint = ed.fit.message;
-    else hint = ed.edge.length ? `${ed.edge.length} down. Tap ${3 - ed.edge.length} more spot${ed.edge.length === 2 ? "" : "s"} around the ball's edge.` : "Tap 3 or more spots around the ball's edge, spread out.";
+    else hint = ed.edge.length ? `${ed.edge.length} down. Tap ${3 - ed.edge.length} more spot${ed.edge.length === 2 ? "" : "s"} around the ball's edge.` : "Tap 3 or more spots around the ball's edge, spread out. Skip any part a hand is covering.";
     $("ballHint").textContent = hint;
     const px = c ? 2 * c.r : 0, small = c && px < 100 && ed.located;
     $("ballWarn").hidden = !small;

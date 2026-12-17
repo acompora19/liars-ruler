@@ -15,6 +15,26 @@ Live at https://acompora19.github.io/liars-ruler/
 
 For legal size limits or slot rules, measure on a real measuring board. This app is for logging and bragging.
 
+## Taking the photo
+
+The usual shot is the grip-and-grin: whoever caught the fish holds it up with the ball next to it, and someone else takes the picture.
+
+1. Hold the fish side-on to the camera, level and as straight as you can.
+2. Hold the ball right against the fish, the same distance from the camera.
+3. Keep fingers off the ball's edge. Let it hang from its cord, or pinch it from behind, so most of its outline shows. If a hand hides part of it, use "Tap the edge" and tap only the parts you can see.
+4. Step back and use the 2× lens, phone at the fish's height, aimed square at its middle.
+5. Get the whole fish and the whole ball in frame.
+
+A fish in the net or on the deck works too: lay the ball touching it and shoot from straight above.
+
+**What throws the number off, and by how much:**
+
+- **Ball not at the fish's distance.** A ball closer to the camera than the fish makes the fish read short; a ball behind it makes it read long. The size of the miss is the gap divided by the distance to the camera. From 8 feet, every inch of gap is about 1%; from 4 feet it's about 2%. So 4 inches of gap from 8 feet is about 4%, or 1.6 in on a 40 in pike. Standing farther back shrinks it.
+- **Fish turned toward or away from the camera.** It reads short: about 1.5% at 10 degrees and 6% at 20 degrees.
+- **Fish sagging or curled.** A straight nose-to-tail line reads short. Add bend points so the line follows the body.
+
+The ± the app shows only covers how well the circle fits the ball. It can't see any of the three above.
+
 ## Putting it on the iPhone
 
 1. Open the site in **Safari**.
