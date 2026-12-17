@@ -72,7 +72,7 @@ What's known as of Dec 16, 2026. All of it comes from user reports on the web. N
 
 | # | Test | Result (Home Screen app or Safari? did the ball get picked?) |
 |---|---|---|
-| 1 | With the app on the Home Screen, text yourself `https://acompora19.github.io/liars-ruler/?ball=1` and tap it | |
+| 1 | With the app on the Home Screen, text yourself `https://acompora19.github.io/liars-ruler/?ball=1` and tap it | Dec 16, 2026, iPhone 16: **Safari opened**, not the Home Screen app. The ball number came through ("Ball 1 selected"). |
 | 2 | Write a bare sticker (25 mm round NTAG213 or NTAG215) with that link and tap it | |
 | 3 | Set the sticker on the plug, drop the printed red half over it, and tap the top of the phone to the top of the ball. Does it read through the plastic? | |
 | 4 | Only if test 2 opened Safari: set up the Shortcuts automation and tap again | |

@@ -1,7 +1,7 @@
 // Liar's Ruler service worker: keeps the whole app on the phone so it opens and measures with no signal.
 // Everything is served from the saved copy first, so a new release only shows up when VERSION changes. Bump it on every release
 // (and the matching VERSION in index.html).
-const VERSION = "lr-v1";
+const VERSION = "lr-v2";
 const SHELL = [
   "./", "index.html", "ruler-core.js", "manifest.json", "icon-64.png", "icon-180.png", "icon-512.png",
   "fonts/im-fell-english-latin-400-normal.woff2", "fonts/im-fell-english-latin-400-italic.woff2",
@@ -14,10 +14,10 @@ self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((keys)
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin || !url.pathname.startsWith(new URL("./", location).pathname)) return;
-  e.respondWith(caches.open(VERSION).then((c) => c.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request).then((r) => {
+  e.respondWith(caches.open(VERSION).then((c) => c.match(e.request, { ignoreSearch: true, ignoreVary: true }).then((hit) => hit || fetch(e.request).then((r) => {
     if (r.ok) c.put(e.request, r.clone());
     return r;
-  }).catch(() => (e.request.mode === "navigate" ? c.match("index.html") : Response.error())))));
+  }).catch(() => (e.request.mode === "navigate" ? c.match("index.html", { ignoreVary: true }).then((r) => r || Response.error()) : Response.error())))));
 });
 // The page asks "is everything saved?" on each open. Anything missing (say another app cleared the shared storage) is fetched again.
 self.addEventListener("message", (e) => {
@@ -25,7 +25,7 @@ self.addEventListener("message", (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(VERSION); let missing = 0, fixed = 0;
     for (const u of SHELL) {
-      if (await c.match(u, { ignoreSearch: true })) continue;
+      if (await c.match(u, { ignoreSearch: true, ignoreVary: true })) continue;
       missing++;
       try { const r = await fetch(new Request(u, { cache: "reload" })); if (r.ok) { await c.put(u, r); fixed++; } } catch {}
     }

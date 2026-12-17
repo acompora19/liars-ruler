@@ -369,7 +369,7 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <script type="module">
 import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, fitCircle, fitErrFor, fmtLength, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize } from "./ruler-core.js";
 
-const VERSION = "lr-v1"; // keep in step with sw.js
+const VERSION = "lr-v2"; // keep in step with sw.js
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -1019,7 +1019,24 @@ paintFacts();
 show(S.tipsSeen ? "measure" : "tips");
 readTag();
 window.LR = { ed, S, store, toScreen, toImage, currentCircle, currentMeasure, VERSION };
-if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(() => sleep(1500)).then(ensureOffline).catch(() => {}));
+// Save the app onto the phone right away, keep checking until every file is there, then say so once.
+// The Home Screen app has its own storage, so this has to happen there (with signal) before it can open offline.
+async function settleOffline() {
+  if (!("serviceWorker" in navigator)) return;
+  try {
+    await navigator.serviceWorker.register("sw.js");
+    await navigator.serviceWorker.ready;
+    for (let i = 0; i < 8; i++) {
+      await sleep(i ? 2500 : 700);
+      const st = await ensureOffline();
+      if (!(st && st.ready)) continue;
+      let told = null; try { told = localStorage.getItem("lr.offline"); } catch {}
+      if (!told && !ed.open) { toast("Saved on this phone. It works with no signal now.", 4500); try { localStorage.setItem("lr.offline", "1"); } catch {} }
+      return;
+    }
+  } catch {}
+}
+settleOffline();
 </script>
 </body>
 </html>
