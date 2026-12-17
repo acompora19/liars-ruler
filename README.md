@@ -72,7 +72,7 @@ What's known as of Dec 16, 2026. All of it comes from user reports on the web. N
 
 | # | Test | Result (Home Screen app or Safari? did the ball get picked?) |
 |---|---|---|
-| 1 | With the app on the Home Screen, text yourself `https://acompora19.github.io/liars-ruler/?ball=1` and tap it | Dec 16, 2026, iPhone 16: **Safari opened**, not the Home Screen app. The ball number came through ("Ball 1 selected"). |
+| 1 | With the app on the Home Screen, text yourself `https://acompora19.github.io/liars-ruler/?ball=1` and tap it | Dec 16, 2026, iPhone 16, tried twice (before and after the Home Screen app had been opened): **Safari opened** both times, not the Home Screen app. The ball number came through ("Ball 1 selected"). |
 | 2 | Write a bare sticker (25 mm round NTAG213 or NTAG215) with that link and tap it | |
 | 3 | Set the sticker on the plug, drop the printed red half over it, and tap the top of the phone to the top of the ball. Does it read through the plastic? | |
 | 4 | Only if test 2 opened Safari: set up the Shortcuts automation and tap again | |
@@ -85,10 +85,13 @@ What's known as of Dec 16, 2026. All of it comes from user reports on the web. N
 - `fonts/`: IM Fell English, Work Sans and Courier Prime (SIL Open Font License), shipped with the app so it looks right offline.
 - `hardware/`: print guide for the Bobber ball. The design scripts (`bobber.py`, `nfcball.py`) still need copying in from the 3D Print project.
 
+## Checked on the iPhone
+
+- Dec 16, 2026: with airplane mode on, the Home Screen app opened (version `lr-v2`). An earlier try failed with "Safari can't open the page" before the Home Screen app had been opened once with signal; Safari visits don't count, because the two keep separate storage.
+
 ## Not checked yet
 
 - The tape-measure test on a real phone (table above).
-- Airplane mode on the iPhone after Add to Home Screen.
 - Sharing a card from the iPhone's share sheet.
 - The NFC tag tests above.
 - That iOS hands the page an upright photo. Desktop Chrome does; confirm with one portrait and one landscape photo.
