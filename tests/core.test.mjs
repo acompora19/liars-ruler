@@ -1,7 +1,7 @@
 // Run with: node tests/core.test.mjs
 import {
   MM_PER_IN, arcDeg, bendSpot, cardName, cleanBallMm, dragRim, fitCircle, fitErrFor, fmtLength, fmtNumber, fmtPlusMinus,
-  kasaFit, measure, mmPerPx, pathPx, stripToDiameter, workSize,
+  kasaFit, measure, mmPerPx, pathPx, stripToDiameter, workSize, cleanBallNumber, cleanBalls, nextBallNumber, tagUrl, webappUrl,
 } from "../ruler-core.js";
 
 let failed = 0, ran = 0;
@@ -126,6 +126,20 @@ check("ball size accepts a comma decimal and rejects nonsense", cleanBallMm("50,
   check("a new bend point lands in the middle of the longest stretch", b.index === 2 && b.point.x === 100 && b.point.y === 200);
 }
 check("card file names are plain", cardName("Northern pike", 975.36, "in") === "liars-ruler-northern-pike-38.4in" && cardName("", 500, "cm") === "liars-ruler-fish-50.0cm");
+
+// --- numbered balls and tag links ---
+check("ball numbers are whole numbers 1 to 99", cleanBallNumber("3") === 3 && cleanBallNumber(12) === 12 && cleanBallNumber("0") === null && cleanBallNumber("3.5") === null && cleanBallNumber("-2") === null && cleanBallNumber("100") === null && cleanBallNumber("2abc") === null && cleanBallNumber("") === null && cleanBallNumber(null) === null);
+{
+  const b = cleanBalls([{ n: 3, mm: 50.2 }, { n: 1, mm: "49,9" }, { n: 3, mm: 51 }, { n: "x", mm: 50 }, { n: 2, mm: 900 }]);
+  check("the ball list is tidied: sorted, no repeats, bad rows dropped", JSON.stringify(b) === JSON.stringify([{ n: 1, mm: 49.9 }, { n: 3, mm: 50.2 }]), JSON.stringify(b));
+  check("an empty ball list becomes ball 1 at the old single size", JSON.stringify(cleanBalls(undefined, 50.3)) === JSON.stringify([{ n: 1, mm: 50.3 }]) && cleanBalls([], "junk")[0].mm === 50);
+  check("the next ball gets the lowest free number", nextBallNumber(b) === 2 && nextBallNumber([{ n: 1 }, { n: 2 }]) === 3);
+}
+{
+  const t = tagUrl("https://acompora19.github.io/liars-ruler/index.html?ball=9#x", 3);
+  check("tag link is the app's address plus the ball number", t === "https://acompora19.github.io/liars-ruler/?ball=3" && tagUrl("https://acompora19.github.io/liars-ruler/", 5) === "https://acompora19.github.io/liars-ruler/?ball=5", t);
+  check("Shortcuts link swaps https for webapp", webappUrl(t) === "webapp://acompora19.github.io/liars-ruler/?ball=3");
+}
 
 console.log(`\n${ran - failed} of ${ran} checks passed`);
 if (failed) process.exit(1);

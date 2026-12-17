@@ -114,6 +114,25 @@ textarea{min-height:84px;resize:vertical}
 details summary{cursor:pointer;font-weight:600;padding:8px 0}
 details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 
+/* notices, ball picker, ball and tag rows */
+.notice{background:var(--yellow);color:var(--on-yellow);border:2px solid #191813;border-radius:4px;padding:12px 14px;display:grid;gap:10px;font-weight:600;line-height:1.35}
+.notice .btn{background:#191813;color:#F5EFDD;border-color:#191813}
+.notice .btn.quiet{background:transparent;color:#191813}
+.chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chips .lab{font-weight:600;margin-right:2px}
+.chips button{min-width:52px;min-height:52px;border:2px solid var(--ink);border-radius:4px;background:var(--paper);font-weight:600;font-size:1.15rem;padding:0 10px}
+.chips button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.ed-panel .chips .lab{font-size:.95rem}
+.ed-panel .chips button{min-width:46px;min-height:44px}
+.btn.small{min-height:44px;padding:6px 12px;font-size:.95rem}
+.ballrow{display:grid;grid-template-columns:4.4em 1fr auto auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--rule)}
+.ballrow:first-child{border-top:0}
+.ballrow .who{font-weight:600;white-space:nowrap}
+.ballrow .mm{font-family:var(--font-label);color:var(--muted)}
+.tagrow{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--rule)}
+.tagrow:first-child{border-top:0}
+.tagrow code{display:block;font-family:var(--font-label);font-size:.8rem;word-break:break-all;color:var(--muted);margin-top:2px}
+
 /* bottom nav */
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:100;display:flex;background:var(--paper);border-top:2px solid var(--ink);padding-bottom:env(safe-area-inset-bottom,0px)}
 .nav button{flex:1;border:0;background:transparent;padding:16px 2px 14px;font-family:var(--font-label);font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;font-weight:700;min-height:56px}
@@ -167,7 +186,12 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 </header>
 
 <main class="wrap">
+  <div class="notice" id="safariNote" hidden>You're in Safari. Your catch log lives in the Home Screen app, and the two don't share it. Tap Share, then Add to Home Screen, and log fish there.</div>
   <section class="view" id="v-measure">
+    <div class="notice" id="tagAsk" hidden>
+      <span id="tagAskText"></span>
+      <div class="row"><button class="btn" id="tagAdd" type="button">Add it</button><button class="btn quiet" id="tagSkip" type="button">Not now</button></div>
+    </div>
     <div class="plate">
       <span class="label">Measure a fish</span>
       <h2>Ball beside the fish. One photo.</h2>
@@ -175,6 +199,7 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
       <button class="btn quiet big" id="pickBtn" type="button">Pick one from your photos</button>
       <input class="vh" id="fileCam" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
       <input class="vh" id="filePick" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+      <div class="chips" id="homeBalls" hidden></div>
       <p class="facts" id="facts"></p>
     </div>
     <div class="plate" id="bestPlate" hidden>
@@ -204,19 +229,39 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 
   <section class="view" id="v-settings" hidden>
     <div class="plate">
-      <span class="label">Your ball</span>
-      <h2>Ball size</h2>
-      <label class="field"><span>Measured diameter, in millimeters</span>
-        <input id="ballMm" type="text" inputmode="decimal" autocomplete="off" aria-describedby="ballNote"></label>
-      <p class="hint" id="ballNote">Printed balls come out a few tenths off. Type what yours really measures.</p>
+      <span class="label">Your balls</span>
+      <h2>Ball sizes</h2>
+      <p class="hint" id="ballNote">Printed balls come out a few tenths off. Type what each one really measures, in millimeters. The number is the one engraved on top of the ball.</p>
+      <div id="ballRows"></div>
+      <button class="btn quiet" id="addBall" type="button">Add a ball</button>
+      <p class="hint">If they all measure within about 0.2 mm of each other, typing the same size for each is fine.</p>
       <details>
-        <summary>How to measure it</summary>
+        <summary>How to measure a ball</summary>
         <ol>
           <li>With calipers: measure across the middle in two directions and once across the seam. Average the three.</li>
           <li>No calipers: wrap a thin paper strip around the ball at its widest, across the seam. Mark where it overlaps, lay it flat, measure it in millimeters and type it below.</li>
         </ol>
         <div class="field" style="margin-top:10px"><span>Paper strip length, in millimeters</span>
-          <div class="inline"><input id="stripMm" type="text" inputmode="decimal" autocomplete="off" aria-label="Paper strip length in millimeters"><button class="btn" id="stripBtn" type="button">Use it</button></div></div>
+          <input id="stripMm" type="text" inputmode="decimal" autocomplete="off" aria-label="Paper strip length in millimeters">
+          <div class="inline"><select id="stripFor" aria-label="Which ball the strip went around"></select><button class="btn" id="stripBtn" type="button">Use it</button></div></div>
+      </details>
+    </div>
+    <div class="plate">
+      <span class="label">Tap to open</span>
+      <h2>Ball tags</h2>
+      <p class="hint">Each ball's NFC tag holds its own link. Write it with a free tag-writing app, such as NFC Tools. Tapping the phone to the ball then opens the app with that ball picked. The app works the same with no tags at all.</p>
+      <div id="tagRows"></div>
+      <details>
+        <summary>If a tap opens Safari instead</summary>
+        <p class="hint">Reports say this works on iOS 26. Nobody has confirmed it on this phone yet.</p>
+        <ol>
+          <li>Open the Shortcuts app and make a new automation that starts from an NFC tag. Scan the ball.</li>
+          <li>Set it to run right away, without asking.</li>
+          <li>Give it one step, Open URLs, and paste that ball's link from the list below.</li>
+          <li>Do this once for each ball, on each phone.</li>
+        </ol>
+        <div id="shortcutRows" style="margin-top:8px"></div>
+        <p class="hint">If that doesn't work either, skip the tags and pick the ball on the Measure screen. Keep logging in the Home Screen app, not Safari.</p>
       </details>
     </div>
     <div class="plate">
@@ -259,6 +304,7 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
     <div id="pBall" style="display:grid;gap:8px">
       <p class="hint" id="ballHint"></p>
       <p class="warn" id="ballWarn" hidden></p>
+      <div class="chips" id="edBalls" hidden></div>
       <div class="seg" id="modeSeg"><button type="button" data-v="drag">Drag a circle</button><button type="button" data-v="tap">Tap the edge</button></div>
       <div class="row"><button class="btn quiet" id="zoomBall" type="button">Zoom to ball</button><button class="btn quiet" id="fitAll" type="button">Whole photo</button><button class="btn quiet" id="undoEdge" type="button">Undo tap</button></div>
       <button class="btn go big" id="toFish" type="button">Next: mark the fish</button>
@@ -321,16 +367,20 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <div id="toast" role="status" hidden></div>
 
 <script type="module">
-import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, dragRim, fitCircle, fitErrFor, fmtLength, fmtNumber, fmtPlusMinus, measure, otherUnits, stripToDiameter, workSize } from "./ruler-core.js";
+import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, fitCircle, fitErrFor, fmtLength, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize } from "./ruler-core.js";
 
 const VERSION = "lr-v1"; // keep in step with sw.js
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /* ---------- settings (kept on this phone) ---------- */
-const DEFAULTS = { ballMm: DEFAULT_BALL_MM, units: "in", lengthType: "total", location: false, tipsSeen: false };
+const DEFAULTS = { balls: null, ball: 1, units: "in", lengthType: "total", location: false, tipsSeen: false };
 function loadSettings() { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("lr.settings") || "{}") }; } catch { return { ...DEFAULTS }; } }
 const S = loadSettings();
+// Balls are numbered like the ones engraved on top (1 to 5). Each has its own measured size; the app remembers the last one used.
+S.balls = cleanBalls(S.balls, S.ballMm); delete S.ballMm;
+if (!S.balls.some((b) => b.n === S.ball)) S.ball = S.balls[0].n;
+const curBall = () => S.balls.find((b) => b.n === S.ball) || S.balls[0];
 function saveSettings() { try { localStorage.setItem("lr.settings", JSON.stringify(S)); } catch {} }
 const typeWord = () => (S.lengthType === "fork" ? "fork length" : "total length");
 
@@ -404,25 +454,84 @@ paintTheme();
 /* ---------- settings screen ---------- */
 function paintFacts() {
   $("facts").innerHTML = "";
-  $("facts").append(`Ball ${S.ballMm.toFixed(1)} mm · ${S.units === "cm" ? "centimeters" : "inches"} · ${typeWord()} · `);
+  $("facts").append(`Ball ${curBall().n} is ${curBall().mm.toFixed(1)} mm · ${S.units === "cm" ? "centimeters" : "inches"} · ${typeWord()} · `);
   const b = document.createElement("button"); b.type = "button"; b.textContent = "change"; b.addEventListener("click", () => show("settings")); $("facts").append(b);
 }
-$("ballMm").value = S.ballMm.toFixed(1);
-function setBall(v, from) {
-  const mm = cleanBallMm(v);
-  if (mm == null) { $("ballNote").textContent = "That doesn't look like a ball size. Type millimeters, like 50.0."; $("ballNote").classList.add("warn"); return false; }
-  S.ballMm = mm; saveSettings(); paintFacts();
-  $("ballNote").classList.remove("warn");
-  $("ballNote").textContent = from === "strip" ? `Set to ${mm.toFixed(1)} mm from your strip.` : `Saved: ${mm.toFixed(1)} mm (${(mm / 25.4).toFixed(2)} in).`;
-  if (from === "strip") $("ballMm").value = mm.toFixed(1);
-  return true;
+function copyText(text, done) {
+  const ok = () => toast(done);
+  const old = () => { const t = document.createElement("textarea"); t.value = text; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0"; document.body.append(t); t.select(); let good = false; try { good = document.execCommand("copy"); } catch {} t.remove(); good ? ok() : toast("Couldn't copy. Press and hold the link to copy it."); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, old); else old();
 }
-$("ballMm").addEventListener("change", () => setBall($("ballMm").value));
+function tagRow(n, url) {
+  const row = document.createElement("div"); row.className = "tagrow";
+  const left = document.createElement("div"), name = document.createElement("strong"), code = document.createElement("code");
+  name.textContent = `Ball ${n}`; code.textContent = url; left.append(name, code);
+  const b = document.createElement("button"); b.type = "button"; b.className = "btn small"; b.textContent = "Copy"; b.setAttribute("aria-label", `Copy the link for ball ${n}`);
+  b.addEventListener("click", () => copyText(url, `Copied ball ${n}'s link.`));
+  row.append(left, b); return row;
+}
+function paintBallChips() {
+  for (const [id, lab] of [["homeBalls", "Ball you're using"], ["edBalls", "Ball in this photo"]]) {
+    const box = $(id); box.innerHTML = ""; box.hidden = S.balls.length < 2;
+    if (box.hidden) continue;
+    const l = document.createElement("span"); l.className = "lab"; l.textContent = lab; box.append(l);
+    for (const b of S.balls) {
+      const bt = document.createElement("button"); bt.type = "button"; bt.textContent = b.n; bt.setAttribute("aria-pressed", String(b.n === S.ball)); bt.setAttribute("aria-label", `Ball ${b.n}, ${b.mm.toFixed(1)} millimeters`);
+      bt.addEventListener("click", () => selectBall(b.n)); box.append(bt);
+    }
+  }
+}
+function selectBall(n, quiet) {
+  if (!S.balls.some((b) => b.n === n)) return;
+  S.ball = n; saveSettings(); paintFacts(); paintBallChips(); $("stripFor").value = String(n);
+  if (ed.open) { syncPanel(); redraw(); }
+  if (!quiet) toast(`Ball ${n} selected (${curBall().mm.toFixed(1)} mm).`, 1800);
+}
+function setBallSize(n, v, from) {
+  const mm = cleanBallMm(v), note = $("ballNote"), ball = S.balls.find((b) => b.n === n);
+  if (mm == null || !ball) { note.textContent = "That doesn't look like a ball size. Type millimeters, like 50.0."; note.classList.add("warn"); renderBalls(); return false; }
+  ball.mm = mm; saveSettings(); note.classList.remove("warn");
+  note.textContent = from === "strip" ? `Ball ${n} set to ${mm.toFixed(1)} mm from your strip.` : `Ball ${n} saved: ${mm.toFixed(1)} mm (${(mm / 25.4).toFixed(2)} in).`;
+  renderBalls(); return true;
+}
+function renderBalls() {
+  const box = $("ballRows"); box.innerHTML = "";
+  for (const b of S.balls) {
+    const row = document.createElement("div"); row.className = "ballrow";
+    const who = document.createElement("span"); who.className = "who"; who.textContent = `Ball ${b.n}`;
+    const inp = document.createElement("input"); inp.type = "text"; inp.inputMode = "decimal"; inp.autocomplete = "off"; inp.value = b.mm.toFixed(1); inp.setAttribute("aria-label", `Ball ${b.n} diameter in millimeters`); inp.dataset.ball = b.n;
+    inp.addEventListener("change", () => setBallSize(b.n, inp.value));
+    const mm = document.createElement("span"); mm.className = "mm"; mm.textContent = "mm";
+    row.append(who, inp, mm);
+    if (S.balls.length > 1) {
+      const rm = document.createElement("button"); rm.type = "button"; rm.className = "btn small danger"; rm.textContent = "Remove"; rm.dataset.remove = b.n; let armed = false;
+      rm.addEventListener("click", () => {
+        if (!armed) { armed = true; rm.textContent = "Sure?"; setTimeout(() => { armed = false; rm.textContent = "Remove"; }, 3000); return; }
+        S.balls = S.balls.filter((x) => x.n !== b.n); if (S.ball === b.n) S.ball = S.balls[0].n; saveSettings(); renderBalls();
+      });
+      row.append(rm);
+    } else row.append(document.createElement("span"));
+    box.append(row);
+  }
+  $("addBall").disabled = nextBallNumber(S.balls) == null;
+  const sel = $("stripFor"); sel.innerHTML = "";
+  for (const b of S.balls) { const o = document.createElement("option"); o.value = b.n; o.textContent = `Ball ${b.n}`; sel.append(o); }
+  sel.value = String(S.ball);
+  const tags = $("tagRows"), cuts = $("shortcutRows"); tags.innerHTML = ""; cuts.innerHTML = "";
+  for (const b of S.balls) { const url = tagUrl(location.href, b.n); tags.append(tagRow(b.n, url)); cuts.append(tagRow(b.n, webappUrl(url))); }
+  paintBallChips(); paintFacts();
+}
+function addBall(n, mm = DEFAULT_BALL_MM) { S.balls = cleanBalls([...S.balls, { n, mm }]); saveSettings(); renderBalls(); }
+$("addBall").addEventListener("click", () => {
+  const n = nextBallNumber(S.balls); if (n == null) return;
+  addBall(n); $("ballNote").classList.remove("warn"); $("ballNote").textContent = `Ball ${n} added at ${DEFAULT_BALL_MM.toFixed(1)} mm. Type its real size.`;
+});
 $("stripBtn").addEventListener("click", () => {
   const strip = parseFloat(String($("stripMm").value).replace(",", "."));
   if (!(strip > 0)) { toast("Type the strip's length in millimeters first."); return; }
-  if (!setBall(stripToDiameter(strip), "strip")) toast("That strip length gives a ball size that can't be right. Check the number.");
+  if (!setBallSize(Number($("stripFor").value), stripToDiameter(strip), "strip")) toast("That strip length gives a ball size that can't be right. Check the number.");
 });
+renderBalls();
 seg($("unitSeg"), S.units, (v) => { S.units = v; saveSettings(); paintFacts(); });
 seg($("typeSeg"), S.lengthType, (v) => { S.lengthType = v; saveSettings(); paintFacts(); });
 $("locOn").checked = !!S.location;
@@ -498,7 +607,7 @@ const currentCircle = () => (ed.mode === "tap" ? (ed.fit && ed.fit.ok ? ed.fit :
 function currentMeasure() {
   const c = currentCircle();
   if (!c || ed.pts.length < 2) return null;
-  return measure({ ballMm: S.ballMm, rPx: c.r, points: ed.pts, fitErrPx: ed.mode === "tap" ? fitErrFor(ed.fit) : FIT_ERR_PX });
+  return measure({ ballMm: curBall().mm, rPx: c.r, points: ed.pts, fitErrPx: ed.mode === "tap" ? fitErrFor(ed.fit) : FIT_ERR_PX });
 }
 
 function openEditor(img) {
@@ -735,7 +844,7 @@ function syncPanel() {
     if (m) {
       $("rNum").textContent = fmtNumber(m.mm, S.units); $("rUnit").textContent = S.units;
       $("rPm").textContent = `± ${fmtPlusMinus(m.pmMm, S.units)}`;
-      $("rSub").textContent = `${fmtLength(m.mm, otherUnits(S.units))} · ${typeWord()} · ball ${Math.round(m.ballPx)} px across`;
+      $("rSub").textContent = `${fmtLength(m.mm, otherUnits(S.units))} · ${typeWord()} · ball ${curBall().n}, ${Math.round(m.ballPx)} px across`;
     }
     $("fishWarn").hidden = !(m && m.small);
     if (m && m.small) $("fishWarn").textContent = "The ball is small in this photo, so the range is wide.";
@@ -824,7 +933,7 @@ $("saveBtn").addEventListener("click", async () => {
     const card = renderCard({ species, when }), photoH = Math.round(ed.img.height * Math.min(1200 / ed.img.width, 1500 / ed.img.height));
     const blob = await new Promise((r) => card.toBlob(r, "image/jpeg", 0.9));
     const buf = await blob.arrayBuffer(), spot = await whereAmI();
-    const meta = { when, species, notes: $("fNotes").value.trim(), lengthMm: m.mm, pmMm: m.pmMm, lengthType: S.lengthType, units: S.units, ballMm: S.ballMm, ballPx: Math.round(m.ballPx), thumb: thumbOf(card, photoH), lat: spot ? spot.lat : null, lon: spot ? spot.lon : null };
+    const meta = { when, species, notes: $("fNotes").value.trim(), lengthMm: m.mm, pmMm: m.pmMm, lengthType: S.lengthType, units: S.units, ball: curBall().n, ballMm: curBall().mm, ballPx: Math.round(m.ballPx), thumb: thumbOf(card, photoH), lat: spot ? spot.lat : null, lon: spot ? spot.lon : null };
     const id = await store.add(meta, { buf, type: "image/jpeg" });
     try { localStorage.setItem("lr.species", species); } catch {}
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -868,7 +977,7 @@ async function openDetail(id) {
   det.url = URL.createObjectURL(det.file); $("dImg").src = det.url; $("dImg").alt = `${c.species}, ${fmtLength(c.lengthMm, S.units)}`;
   $("dLen").textContent = `${fmtLength(c.lengthMm, S.units)} ± ${fmtPlusMinus(c.pmMm, S.units)}`;
   $("dWhat").textContent = `${c.species} · ${fmtWhen(c.when)}`;
-  $("dFacts").textContent = `${c.lengthType === "fork" ? "fork length" : "total length"} · ball ${Number(c.ballMm).toFixed(1)} mm, ${c.ballPx} px across${c.lat != null ? ` · ${c.lat.toFixed(4)}, ${c.lon.toFixed(4)}` : ""}`;
+  $("dFacts").textContent = `${c.lengthType === "fork" ? "fork length" : "total length"} · ball ${c.ball != null ? c.ball + " (" : ""}${Number(c.ballMm).toFixed(1)} mm${c.ball != null ? ")" : ""}, ${c.ballPx} px across${c.lat != null ? ` · ${c.lat.toFixed(4)}, ${c.lon.toFixed(4)}` : ""}`;
   $("dNotes").textContent = c.notes || "";
   $("detail").hidden = false; $("detail").scrollTop = 0; document.body.classList.add("locked");
 }
@@ -887,8 +996,28 @@ $("dDelete").addEventListener("click", async () => {
 });
 
 /* ---------- start ---------- */
+// A ball's NFC tag opens the app with ?ball=N on the address. Pick that ball, then tidy the address.
+let askBall = null;
+function readTag() {
+  let raw = null;
+  try { raw = new URLSearchParams(location.search).get("ball"); } catch {}
+  if (raw == null) return;
+  try { const u = new URL(location.href); u.searchParams.delete("ball"); history.replaceState(null, "", u.pathname + u.search + u.hash); } catch {}
+  const n = cleanBallNumber(raw);
+  if (n == null) return;
+  if (S.balls.some((b) => b.n === n)) { selectBall(n, true); toast(`Ball ${n} selected.`, 2800); return; }
+  askBall = n; $("tagAskText").textContent = `That tag says ball ${n}, which isn't in your list yet.`; $("tagAdd").textContent = `Add ball ${n}`; $("tagAsk").hidden = false;
+}
+$("tagAdd").addEventListener("click", () => { if (askBall == null) return; const n = askBall; askBall = null; addBall(n); selectBall(n, true); $("tagAsk").hidden = true; toast(`Ball ${n} added at ${DEFAULT_BALL_MM.toFixed(1)} mm. Set its real size in Settings.`, 4200); });
+$("tagSkip").addEventListener("click", () => { askBall = null; $("tagAsk").hidden = true; });
+// On an iPhone, Safari and the Home Screen app keep separate catch logs. Say so when this is running in a Safari tab.
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isInstalled = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+if (isIOS && !isInstalled) $("safariNote").hidden = false;
+
 paintFacts();
 show(S.tipsSeen ? "measure" : "tips");
+readTag();
 window.LR = { ed, S, store, toScreen, toImage, currentCircle, currentMeasure, VERSION };
 if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(() => sleep(1500)).then(ensureOffline).catch(() => {}));
 </script>

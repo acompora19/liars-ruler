@@ -10,6 +10,8 @@ Live at https://acompora19.github.io/liars-ruler/
 - **Photos stay on the phone.** Nothing is uploaded. There are no accounts, no keys and no paid services.
 - **Shows its range.** Every reading comes with a ± so nobody has to argue about the last half inch.
 - **Catch log.** Saves a card with the photo, measuring line, length, species, date and notes. Share the card from the phone's share sheet.
+- **Numbered balls.** Each printed ball (1 to 5) has its own measured size. Pick the ball with one tap; the app remembers the last one and saves the ball number with each catch.
+- **Tap to open (optional).** An NFC tag inside each ball can open the app with that ball already picked. The app works the same with no tags.
 
 For legal size limits or slot rules, measure on a real measuring board. This app is for logging and bragging.
 
@@ -23,6 +25,8 @@ For legal size limits or slot rules, measure on a real measuring board. This app
 
 Catches are stored inside the Home Screen app. Deleting the icon deletes the log, so share the cards you want to keep to Photos first.
 
+Safari and the Home Screen app keep **separate** catch logs on an iPhone. Always log from the Home Screen app. If the app notices it is running in a Safari tab on an iPhone, it says so at the top of the screen.
+
 ## How the number is worked out
 
 - **Scale:** millimeters per pixel = ball diameter in mm ÷ ball diameter in pixels.
@@ -33,7 +37,7 @@ Catches are stored inside the Home Screen app. Deleting the icon deletes the log
 
 ## Calibration
 
-Type your ball's real size under Settings → Ball size. See `hardware/print-guide.md` for how to measure it.
+Type each ball's real size next to its number under Settings → Ball sizes. See `hardware/print-guide.md` for how to measure it. If all the balls measure within about 0.2 mm of each other, using one size for all of them is fine.
 
 Before the trip, photograph the ball next to a tape measure laid flat, measure 12 in and 36 in in the app, and write down what it said. The target is within 2% at 36 in (35.3 to 36.7).
 
@@ -41,19 +45,52 @@ Before the trip, photograph the ball next to a tape measure laid flat, measure 1
 |---|---|---|---|---|---|
 | | | | | | |
 
+## NFC tags in the balls
+
+Each tag holds the app's address with the ball's number on the end:
+
+`https://acompora19.github.io/liars-ruler/?ball=N`
+
+Settings → Ball tags lists the exact link for each ball with a Copy button. Write it with a free tag-writing app such as NFC Tools.
+
+When the app opens with `?ball=N` it picks that ball, says "Ball N selected", and tidies the address. If N isn't in the ball list yet, it offers to add it. Anything that isn't a whole number from 1 to 99 is ignored.
+
+**The goal is that a tap opens the Home Screen app, not Safari**, because the two keep separate logs. In the order to try:
+
+1. **Plain link on the tag.** If a tap opens the Home Screen app, nothing else is needed.
+2. **If the tag opens Safari:** a Shortcuts automation on the phone, started by that NFC tag, set to run without asking, with one "Open URLs" step set to `webapp://acompora19.github.io/liars-ruler/?ball=N`. Settings lists these links too, under "If a tap opens Safari instead". Each phone needs its own automation for each ball.
+3. **If neither works:** drop the tags and pick the ball number in the app. Don't move the logging into Safari.
+
+What's known as of Dec 16, 2026. All of it comes from user reports on the web. None of it is documented by Apple and none of it has been tested on this phone:
+
+- Older reports say a link tag tapped on an iPhone opens Safari.
+- Reports from iOS 26 say a normal link to a site that is installed on the Home Screen opens the installed web app on its own.
+- Reports from iOS 26 also say a Shortcuts "Open URLs" step with `webapp://` in front of the address opens the installed web app.
+- Not known: whether a tag tap is routed the same way as a tapped link, whether `?ball=` survives the trip, and how iOS chooses between several web apps on the same domain (`/mangia-mangia/`, `/mias-almanac/`, `/liars-ruler/` and the rest).
+
+### Tests to run before any ball is glued shut
+
+| # | Test | Result (Home Screen app or Safari? did the ball get picked?) |
+|---|---|---|
+| 1 | With the app on the Home Screen, text yourself `https://acompora19.github.io/liars-ruler/?ball=1` and tap it | |
+| 2 | Write a bare sticker (25 mm round NTAG213 or NTAG215) with that link and tap it | |
+| 3 | Set the sticker on the plug, drop the printed red half over it, and tap the top of the phone to the top of the ball. Does it read through the plastic? | |
+| 4 | Only if test 2 opened Safari: set up the Shortcuts automation and tap again | |
+
 ## Files
 
 - `index.html`: the whole app (screens, photo editor, catch log).
 - `ruler-core.js`: the measuring math, with no page code in it. Checked by `node tests/core.test.mjs`.
 - `sw.js` and `manifest.json`: what lets it install and open offline. **Bump `VERSION` in `sw.js` and in `index.html` on every release**, or phones keep the old copy.
 - `fonts/`: IM Fell English, Work Sans and Courier Prime (SIL Open Font License), shipped with the app so it looks right offline.
-- `hardware/`: print guide for the ball.
+- `hardware/`: print guide for the Bobber ball. The design scripts (`bobber.py`, `nfcball.py`) still need copying in from the 3D Print project.
 
 ## Not checked yet
 
 - The tape-measure test on a real phone (table above).
 - Airplane mode on the iPhone after Add to Home Screen.
 - Sharing a card from the iPhone's share sheet.
+- The NFC tag tests above.
 - That iOS hands the page an upright photo. Desktop Chrome does; confirm with one portrait and one landscape photo.
 
 ## Ideas for later

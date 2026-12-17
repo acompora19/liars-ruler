@@ -184,3 +184,38 @@ export function cardName(species, mm, units = "in") {
   const slug = String(species || "fish").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "fish";
   return `liars-ruler-${slug}-${fmtNumber(mm, units)}${units}`;
 }
+
+/* ---------- numbered balls and their NFC tags ---------- */
+
+/** A ball number someone could have engraved: a whole number from 1 to 99. Anything else is null. */
+export function cleanBallNumber(v) {
+  const s = String(v == null ? "" : v).trim();
+  return /^[1-9]\d?$/.test(s) ? Number(s) : null;
+}
+
+/** A tidy ball list: valid numbers and sizes only, one entry per number, in order, and never empty. */
+export function cleanBalls(list, fallbackMm = DEFAULT_BALL_MM) {
+  const seen = new Map();
+  for (const b of Array.isArray(list) ? list : []) {
+    const n = cleanBallNumber(b && b.n), mm = cleanBallMm(b && b.mm);
+    if (n != null && mm != null && !seen.has(n)) seen.set(n, { n, mm });
+  }
+  if (!seen.size) seen.set(1, { n: 1, mm: cleanBallMm(fallbackMm) ?? DEFAULT_BALL_MM });
+  return [...seen.values()].sort((a, b) => a.n - b.n);
+}
+
+/** The lowest ball number not in the list yet (null once 1 to 99 are all taken). */
+export function nextBallNumber(balls) {
+  const used = new Set(balls.map((b) => b.n));
+  for (let n = 1; n <= 99; n++) if (!used.has(n)) return n;
+  return null;
+}
+
+/** The link to write onto ball n's tag: the app's own address with ?ball=n on the end. */
+export function tagUrl(pageUrl, n) {
+  const u = new URL("./", pageUrl);
+  u.search = `?ball=${n}`; u.hash = "";
+  return u.href;
+}
+/** The same link in the form a Shortcuts "Open URL" step is reported to need to open the Home Screen app. */
+export const webappUrl = (url) => String(url).replace(/^https?:/, "webapp:");
