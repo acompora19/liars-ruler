@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Lets tests import ruler-core.js",
+  "scripts": { "test": "node tests/core.test.mjs" }
+}

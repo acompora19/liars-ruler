@@ -1,0 +1,896 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Liar's Ruler</title>
+<meta name="description" content="Measure a fish from one photo. Set the ball next to it, tap nose and tail. The ball doesn't lie.">
+<meta name="theme-color" content="#F2BC1B">
+<link rel="manifest" href="manifest.json">
+<script>try{var t=JSON.parse(localStorage.getItem("lr.theme")||"null");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<link rel="icon" href="icon-64.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Liar's Ruler">
+<style>
+/* Layout: the almanac family's paper and ink, toned down for bright sun. Ruler yellow is the one accent:
+   the tick strip under the masthead, the main button and the reading. Fonts ship with the app so it looks the same with no signal. */
+@font-face{font-family:"IM Fell English";src:url("fonts/im-fell-english-latin-400-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"IM Fell English";src:url("fonts/im-fell-english-latin-400-italic.woff2") format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:"Work Sans";src:url("fonts/work-sans-latin-400-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Work Sans";src:url("fonts/work-sans-latin-600-normal.woff2") format("woff2");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:"Courier Prime";src:url("fonts/courier-prime-latin-400-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Courier Prime";src:url("fonts/courier-prime-latin-700-normal.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap}
+:root{
+  --canvas:#E9E1C8; --paper:#F5EFDD; --ink:#191813; --muted:#565243; --rule:#B8AD8A;
+  --yellow:#F2BC1B; --on-yellow:#191813; --red:#A3281A; --ok:#2C6636;
+  --font-display:"IM Fell English","Iowan Old Style","Palatino Linotype",Georgia,serif;
+  --font-body:"Work Sans","Segoe UI",system-ui,sans-serif;
+  --font-label:"Courier Prime","Courier New",ui-monospace,monospace;
+  --ticks:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='22'><g stroke='%23191813' stroke-width='1.6'><path d='M1 0v17'/><path d='M9 0v6M17 0v6M25 0v6M41 0v6M49 0v6M57 0v6'/><path d='M33 0v11'/></g></svg>");
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  color-scheme:dark; --canvas:#12110D; --paper:#1D1B15; --ink:#F1EAD4; --muted:#A8A18B; --rule:#454133; --red:#F08A76; --ok:#8FC98F }}
+:root[data-theme="dark"]{
+  color-scheme:dark; --canvas:#12110D; --paper:#1D1B15; --ink:#F1EAD4; --muted:#A8A18B; --rule:#454133; --red:#F08A76; --ok:#8FC98F }
+
+*{box-sizing:border-box}
+html{color-scheme:light;-webkit-text-size-adjust:100%}
+[hidden]{display:none!important}
+body{margin:0;background:var(--canvas);color:var(--ink);font-family:var(--font-body);font-size:17px;line-height:1.5;padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+body.locked{overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+h1,h2,h3{font-family:var(--font-display);font-weight:400;margin:0;text-wrap:balance}
+p{margin:0}
+.wrap{max-width:720px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px))}
+.label{font-family:var(--font-label);font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}
+
+/* buttons: big enough for wet thumbs */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:2px solid var(--ink);background:var(--ink);color:var(--paper);border-radius:4px;padding:10px 16px;font-weight:600;min-height:52px;text-align:center;line-height:1.2}
+.btn.quiet{background:transparent;color:var(--ink)}
+.btn.go{background:var(--yellow);color:var(--on-yellow);border-color:var(--ink)}
+.btn.big{min-height:64px;font-size:1.15rem;width:100%}
+.btn.danger{background:transparent;color:var(--red);border-color:var(--red)}
+.btn:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>.btn{flex:1 1 0;min-width:0;padding-left:8px;padding-right:8px}
+.seg{display:flex;border:2px solid var(--ink);border-radius:4px;overflow:hidden;background:var(--paper)}
+.seg button{flex:1;border:0;background:transparent;padding:10px 8px;min-height:48px;font-weight:600}
+.seg button+button{border-left:2px solid var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+
+/* masthead */
+.mast{background:var(--paper);padding-top:env(safe-area-inset-top,0px)}
+.mast .wrap{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding-top:14px;padding-bottom:10px}
+h1{font-size:clamp(2.1rem,9vw,3rem);line-height:1}
+.tagline{font-family:var(--font-display);font-style:italic;font-size:1.1rem;color:var(--muted);margin-top:2px}
+.theme-btn{border:1px solid var(--rule);background:var(--paper);border-radius:3px;padding:8px 10px;font-family:var(--font-label);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;min-height:40px}
+.ruler{height:22px;background:var(--yellow) var(--ticks) repeat-x 0 0;border-top:2px solid #191813;border-bottom:2px solid #191813}
+
+main.wrap{display:grid;gap:16px;padding-top:16px;padding-bottom:24px}
+.view{display:grid;gap:16px}
+.plate{background:var(--paper);border:1px solid var(--rule);box-shadow:inset 0 0 0 3px var(--paper),inset 0 0 0 4px var(--rule);padding:20px 18px;display:grid;gap:12px;min-width:0}
+.plate h2{font-size:1.7rem;line-height:1.1}
+#logTitle{font-family:var(--font-body);font-weight:600;font-size:1.45rem}
+.plate h3{font-size:1.25rem}
+.hint{color:var(--muted);font-size:.95rem}
+.facts{font-family:var(--font-label);font-size:.86rem;color:var(--muted)}
+.facts button{border:0;background:none;text-decoration:underline;padding:8px 2px;font-family:inherit;font-size:inherit;color:var(--ink)}
+.best{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.best .n{font-family:var(--font-body);font-weight:600;font-size:2.2rem;line-height:1;font-variant-numeric:tabular-nums}
+
+/* tips */
+.tips{margin:0;padding:0;list-style:none;display:grid;gap:0;counter-reset:tip}
+.tips li{counter-increment:tip;display:grid;grid-template-columns:34px 1fr;gap:10px;padding:11px 0;border-top:1px solid var(--rule)}
+.tips li:first-child{border-top:0;padding-top:2px}
+.tips li::before{content:counter(tip);font-family:var(--font-label);font-weight:700;width:30px;height:30px;border:2px solid var(--ink);border-radius:50%;display:grid;place-items:center;font-size:.95rem;background:var(--yellow);color:var(--on-yellow)}
+.fine{border-top:3px double var(--rule);padding-top:10px;font-size:.95rem}
+
+/* log */
+.catches{list-style:none;margin:0;padding:0;display:grid}
+.catches li{border-top:1px solid var(--rule)}
+.catches li:first-child{border-top:0}
+.catch{width:100%;display:grid;grid-template-columns:76px 1fr auto;gap:12px;align-items:center;padding:10px 0;border:0;background:none;text-align:left}
+.catch img{width:76px;height:76px;object-fit:cover;border:1px solid var(--rule);background:var(--canvas)}
+.catch .len{font-family:var(--font-body);font-weight:600;font-size:1.7rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.catch .sp{font-weight:600}
+.catch .dt{font-family:var(--font-label);font-size:.8rem;color:var(--muted)}
+.badge{font-family:var(--font-label);font-weight:700;font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;background:var(--yellow);color:var(--on-yellow);border:1px solid #191813;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.empty{border:1px dashed var(--rule);padding:16px;color:var(--muted)}
+
+/* settings */
+.field{display:grid;gap:6px}
+.field>span:first-child{font-weight:600}
+input[type="text"],input[type="number"],input[type="datetime-local"],select,textarea{width:100%;min-height:52px;border:2px solid var(--ink);border-radius:4px;background:var(--paper);padding:10px 12px;font-size:1.05rem}
+textarea{min-height:84px;resize:vertical}
+.inline{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.check{display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:start}
+.check input{width:26px;height:26px;margin:2px 0 0;accent-color:var(--ink)}
+details summary{cursor:pointer;font-weight:600;padding:8px 0}
+details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
+
+/* bottom nav */
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:100;display:flex;background:var(--paper);border-top:2px solid var(--ink);padding-bottom:env(safe-area-inset-bottom,0px)}
+.nav button{flex:1;border:0;background:transparent;padding:16px 2px 14px;font-family:var(--font-label);font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;font-weight:700;min-height:56px}
+.nav button+button{border-left:1px solid var(--rule)}
+.nav button[aria-current="page"]{background:var(--ink);color:var(--paper)}
+
+/* photo editor: always dark so the photo is what you see */
+#editor{position:fixed;inset:0;z-index:2000;background:#0B0B09;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding-top:env(safe-area-inset-top,0px);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.ed-top{display:flex;align-items:center;gap:8px;padding:8px max(10px,env(safe-area-inset-right,0px)) 8px max(10px,env(safe-area-inset-left,0px));color:#F5EFDD}
+.ed-top button{border:1px solid #777;background:transparent;color:#F5EFDD;border-radius:4px;min-height:44px;padding:6px 12px;font-family:var(--font-label);font-size:.8rem;letter-spacing:.05em;text-transform:uppercase;font-weight:700}
+.steps{flex:1;display:flex;justify-content:center;gap:6px;font-family:var(--font-label);font-size:.76rem;letter-spacing:.05em;text-transform:uppercase;font-weight:700}
+.steps span{padding:5px 9px;border:1px solid #666;border-radius:999px;color:#B9B29C;white-space:nowrap}
+.steps span.on{background:var(--yellow);color:#191813;border-color:var(--yellow)}
+.ed-stage{position:relative;overflow:hidden;touch-action:none}
+#cv{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none;display:block}
+#loupe{position:absolute;top:10px;left:10px;width:156px;height:156px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #000,0 6px 20px rgba(0,0,0,.6);pointer-events:none;background:#000}
+#loupe.right{left:auto;right:10px}
+.ed-panel{background:var(--paper);color:var(--ink);border-top:4px solid var(--yellow);padding:10px max(12px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));display:grid;gap:8px}
+.ed-panel .hint{color:var(--ink);font-size:.98rem;min-height:2.9em}
+.ed-panel .btn{min-height:50px}
+.ed-panel .btn.big{min-height:58px}
+.warn{color:var(--red);font-weight:600;font-size:.93rem}
+.reading{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.reading .num{font-family:var(--font-body);font-weight:600;font-size:3rem;line-height:.95;letter-spacing:-.01em}
+.reading .unit{font-family:var(--font-body);font-weight:600;font-size:1.4rem}
+.reading .pm{font-family:var(--font-label);font-weight:700;font-size:1.1rem;background:var(--yellow);color:var(--on-yellow);border:1px solid #191813;border-radius:3px;padding:1px 8px}
+.reading .sub{flex-basis:100%;font-family:var(--font-label);font-size:.82rem;color:var(--muted)}
+
+/* sheets over the editor or the app */
+.sheet{position:fixed;inset:0;z-index:3000;background:var(--canvas);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(14px + env(safe-area-inset-top,0px)) 0 calc(20px + env(safe-area-inset-bottom,0px))}
+.sheet .wrap{display:grid;gap:14px}
+.sheet h2{font-size:1.8rem}
+.cardimg{width:100%;height:auto;display:block;border:1px solid var(--rule);background:#000}
+.meta{display:grid;gap:4px}
+.meta .big{font-family:var(--font-body);font-weight:600;font-size:2.2rem;line-height:1.1;font-variant-numeric:tabular-nums}
+#busy{position:fixed;inset:0;z-index:4000;background:rgba(11,11,9,.82);color:#F5EFDD;display:grid;place-items:center;font-family:var(--font-display);font-size:1.6rem}
+#toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:5000;background:var(--ink);color:var(--paper);padding:12px 18px;border-radius:4px;font-weight:600;max-width:88vw;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+@media (min-width:760px){ h1{font-size:3.2rem} }
+</style>
+</head>
+<body>
+<header class="mast">
+  <div class="wrap">
+    <div>
+      <h1>Liar's Ruler</h1>
+      <p class="tagline">The ball doesn't lie.</p>
+    </div>
+    <button class="theme-btn" id="themeBtn" type="button">Dark</button>
+  </div>
+  <div class="ruler" aria-hidden="true"></div>
+</header>
+
+<main class="wrap">
+  <section class="view" id="v-measure">
+    <div class="plate">
+      <span class="label">Measure a fish</span>
+      <h2>Ball beside the fish. One photo.</h2>
+      <button class="btn go big" id="takeBtn" type="button">Take a photo</button>
+      <button class="btn quiet big" id="pickBtn" type="button">Pick one from your photos</button>
+      <input class="vh" id="fileCam" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
+      <input class="vh" id="filePick" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+      <p class="facts" id="facts"></p>
+    </div>
+    <div class="plate" id="bestPlate" hidden>
+      <span class="label">Biggest so far</span>
+      <div class="best"><span class="n" id="bestLen"></span><span id="bestWhat"></span></div>
+    </div>
+  </section>
+
+  <section class="view" id="v-log" hidden>
+    <div class="plate">
+      <span class="label">Catch log</span>
+      <h2 id="logTitle">No catches yet</h2>
+      <p class="hint">Kept on this phone only. Nothing is uploaded.</p>
+      <ul class="catches" id="catches"></ul>
+      <p class="empty" id="logEmpty">Measure a fish and save it. It shows up here.</p>
+    </div>
+  </section>
+
+  <section class="view" id="v-tips" hidden>
+    <div class="plate">
+      <span class="label">Photo tips</span>
+      <h2>Six things that make the number honest</h2>
+      <div id="tipsHere"></div>
+      <button class="btn go big" id="tipsOk" type="button">Got it</button>
+    </div>
+  </section>
+
+  <section class="view" id="v-settings" hidden>
+    <div class="plate">
+      <span class="label">Your ball</span>
+      <h2>Ball size</h2>
+      <label class="field"><span>Measured diameter, in millimeters</span>
+        <input id="ballMm" type="text" inputmode="decimal" autocomplete="off" aria-describedby="ballNote"></label>
+      <p class="hint" id="ballNote">Printed balls come out a few tenths off. Type what yours really measures.</p>
+      <details>
+        <summary>How to measure it</summary>
+        <ol>
+          <li>With calipers: measure across the middle in two directions and once across the seam. Average the three.</li>
+          <li>No calipers: wrap a thin paper strip around the ball at its widest, across the seam. Mark where it overlaps, lay it flat, measure it in millimeters and type it below.</li>
+        </ol>
+        <div class="field" style="margin-top:10px"><span>Paper strip length, in millimeters</span>
+          <div class="inline"><input id="stripMm" type="text" inputmode="decimal" autocomplete="off" aria-label="Paper strip length in millimeters"><button class="btn" id="stripBtn" type="button">Use it</button></div></div>
+      </details>
+    </div>
+    <div class="plate">
+      <span class="label">Readings</span>
+      <h2>Units and length</h2>
+      <div class="field"><span>Show lengths in</span>
+        <div class="seg" id="unitSeg"><button type="button" data-v="in">Inches</button><button type="button" data-v="cm">Centimeters</button></div></div>
+      <div class="field"><span>Measure to</span>
+        <div class="seg" id="typeSeg"><button type="button" data-v="total">Tail tip (total)</button><button type="button" data-v="fork">Tail fork</button></div></div>
+      <label class="check"><input id="locOn" type="checkbox"><span><strong>Save where I caught it</strong><br><span class="hint">Off unless you turn it on. Kept on this phone, never printed on the card you share.</span></span></label>
+    </div>
+    <div class="plate">
+      <span class="label">This app</span>
+      <h2>Offline copy</h2>
+      <p id="offlineState">Checking…</p>
+      <button class="btn quiet" id="updateBtn" type="button">Check for a newer version</button>
+      <p class="facts" id="verLine"></p>
+    </div>
+  </section>
+</main>
+
+<nav class="nav" aria-label="Sections">
+  <button type="button" data-view="measure">Measure</button>
+  <button type="button" data-view="log">Log</button>
+  <button type="button" data-view="tips">Tips</button>
+  <button type="button" data-view="settings">Settings</button>
+</nav>
+
+<div id="editor" hidden>
+  <div class="ed-top">
+    <button type="button" id="edCancel">Cancel</button>
+    <div class="steps" aria-hidden="true"><span id="st1">1 Ball</span><span id="st2">2 Fish</span><span id="st3">3 Save</span></div>
+    <button type="button" id="edTips">Tips</button>
+  </div>
+  <div class="ed-stage" id="stage">
+    <canvas id="cv" role="img" aria-label="Your photo. Mark the ball and the fish."></canvas>
+    <canvas id="loupe" hidden></canvas>
+  </div>
+  <div class="ed-panel">
+    <div id="pBall" style="display:grid;gap:8px">
+      <p class="hint" id="ballHint"></p>
+      <p class="warn" id="ballWarn" hidden></p>
+      <div class="seg" id="modeSeg"><button type="button" data-v="drag">Drag a circle</button><button type="button" data-v="tap">Tap the edge</button></div>
+      <div class="row"><button class="btn quiet" id="zoomBall" type="button">Zoom to ball</button><button class="btn quiet" id="fitAll" type="button">Whole photo</button><button class="btn quiet" id="undoEdge" type="button">Undo tap</button></div>
+      <button class="btn go big" id="toFish" type="button">Next: mark the fish</button>
+    </div>
+    <div id="pFish" style="display:grid;gap:8px" hidden>
+      <div class="reading" id="reading" hidden><span class="num" id="rNum"></span><span class="unit" id="rUnit"></span><span class="pm" id="rPm"></span><span class="sub" id="rSub"></span></div>
+      <p class="hint" id="fishHint"></p>
+      <p class="warn" id="fishWarn" hidden></p>
+      <div class="row"><button class="btn quiet" id="backBall" type="button">Back</button><button class="btn quiet" id="addBend" type="button">+ Bend point</button><button class="btn quiet" id="undoPt" type="button">Undo</button></div>
+      <button class="btn go big" id="toSave" type="button">Save this catch</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="saver" hidden>
+  <div class="wrap">
+    <span class="label">Step 3 of 3</span>
+    <h2>Catch card</h2>
+    <img class="cardimg" id="cardPrev" alt="Your catch card: the photo with the measuring line and the length underneath.">
+    <label class="field"><span>Species</span><select id="fSpecies"></select></label>
+    <label class="field"><span>When</span><input id="fWhen" type="datetime-local"></label>
+    <label class="field"><span>Notes</span><textarea id="fNotes" placeholder="Lure, depth, who netted it"></textarea></label>
+    <button class="btn go big" id="saveBtn" type="button">Save to log</button>
+    <button class="btn quiet big" id="saveBack" type="button">Back to the photo</button>
+  </div>
+</div>
+
+<div class="sheet" id="detail" hidden>
+  <div class="wrap">
+    <img class="cardimg" id="dImg" alt="">
+    <div class="meta"><span class="big" id="dLen"></span><span id="dWhat"></span><span class="facts" id="dFacts"></span><p id="dNotes"></p></div>
+    <button class="btn go big" id="dShare" type="button">Share the card</button>
+    <button class="btn quiet big" id="dClose" type="button">Done</button>
+    <button class="btn danger" id="dDelete" type="button">Delete this catch</button>
+  </div>
+</div>
+
+<div class="sheet" id="tipSheet" hidden>
+  <div class="wrap">
+    <span class="label">Photo tips</span>
+    <h2>Six things that make the number honest</h2>
+    <div id="tipsHere2"></div>
+    <button class="btn go big" id="tipClose" type="button">Back to the photo</button>
+  </div>
+</div>
+
+<template id="tipsTpl">
+  <ol class="tips">
+    <li><span>Lay the ball <strong>touching the fish</strong>, about halfway down its body.</span></li>
+    <li><span>Hold the phone <strong>straight over the fish</strong>, not at an angle.</span></li>
+    <li><span>Step back and use the <strong>2× lens</strong>. Skip the 0.5× wide lens; it bends straight lines near the edges.</span></li>
+    <li><span>Keep the <strong>whole fish and the ball in frame</strong>, with the fish filling most of it.</span></li>
+    <li><span>The ball should sit about <strong>as high as the middle of the fish's side</strong>. Much lower or higher and the length comes out a little off.</span></li>
+    <li><span>Keep the ball <strong>out of the glare</strong> if you can, so its edge is easy to see.</span></li>
+  </ol>
+  <p class="fine">For legal size limits or slot rules, measure on a real measuring board. This app is for logging and bragging.</p>
+</template>
+
+<div id="busy" hidden>Opening photo…</div>
+<div id="toast" role="status" hidden></div>
+
+<script type="module">
+import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, dragRim, fitCircle, fitErrFor, fmtLength, fmtNumber, fmtPlusMinus, measure, otherUnits, stripToDiameter, workSize } from "./ruler-core.js";
+
+const VERSION = "lr-v1"; // keep in step with sw.js
+const $ = (id) => document.getElementById(id);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+/* ---------- settings (kept on this phone) ---------- */
+const DEFAULTS = { ballMm: DEFAULT_BALL_MM, units: "in", lengthType: "total", location: false, tipsSeen: false };
+function loadSettings() { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("lr.settings") || "{}") }; } catch { return { ...DEFAULTS }; } }
+const S = loadSettings();
+function saveSettings() { try { localStorage.setItem("lr.settings", JSON.stringify(S)); } catch {} }
+const typeWord = () => (S.lengthType === "fork" ? "fork length" : "total length");
+
+/* ---------- catch log (IndexedDB: details in one drawer, card images in another) ---------- */
+const store = (() => {
+  let dbp = null;
+  function open() {
+    if (!dbp) dbp = new Promise((res, rej) => {
+      const rq = indexedDB.open("liars-ruler", 1);
+      rq.onupgradeneeded = () => { const db = rq.result; db.createObjectStore("catches", { keyPath: "id", autoIncrement: true }); db.createObjectStore("cards"); };
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => { dbp = null; rej(rq.error); };
+      rq.onblocked = () => { dbp = null; rej(new Error("blocked")); };
+    });
+    return dbp;
+  }
+  async function run(names, mode, fn) {
+    const db = await open();
+    return new Promise((res, rej) => {
+      const t = db.transaction(names, mode); let out;
+      t.oncomplete = () => res(typeof out === "function" ? out() : out);
+      t.onerror = t.onabort = () => rej(t.error || new Error("storage failed"));
+      out = fn(t);
+    });
+  }
+  return {
+    add: (meta, card) => run(["catches", "cards"], "readwrite", (t) => { let id; const rq = t.objectStore("catches").add(meta); rq.onsuccess = () => { id = rq.result; t.objectStore("cards").put(card, id); }; return () => id; }),
+    list: () => run(["catches"], "readonly", (t) => { const rq = t.objectStore("catches").getAll(); return () => rq.result; }),
+    get: (id) => run(["catches", "cards"], "readonly", (t) => { const a = t.objectStore("catches").get(id), b = t.objectStore("cards").get(id); return () => (a.result ? { meta: a.result, card: b.result } : null); }),
+    remove: (id) => run(["catches", "cards"], "readwrite", (t) => { t.objectStore("catches").delete(id); t.objectStore("cards").delete(id); }),
+  };
+})();
+
+/* ---------- small helpers ---------- */
+let toastTimer = 0;
+function toast(msg, ms = 2600) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms); }
+function busy(msg) { $("busy").textContent = msg || ""; $("busy").hidden = !msg; }
+const fmtWhen = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }); };
+const fmtDay = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); };
+function nowLocal() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); }
+function seg(el, value, onPick) {
+  const paint = (v) => el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
+  paint(value);
+  el.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; paint(b.dataset.v); onPick(b.dataset.v); });
+  return paint;
+}
+
+/* ---------- views ---------- */
+const VIEWS = ["measure", "log", "tips", "settings"];
+function show(view) {
+  for (const v of VIEWS) $("v-" + v).hidden = v !== view;
+  document.querySelectorAll(".nav button").forEach((b) => { if (b.dataset.view === view) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+  if (view === "log" || view === "measure") renderLog();
+  if (view === "settings") paintOffline();
+  window.scrollTo(0, 0);
+}
+document.querySelector(".nav").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.view); });
+
+$("tipsHere").append($("tipsTpl").content.cloneNode(true));
+$("tipsHere2").append($("tipsTpl").content.cloneNode(true));
+$("tipsOk").addEventListener("click", () => { S.tipsSeen = true; saveSettings(); show("measure"); });
+$("edTips").addEventListener("click", () => { $("tipSheet").hidden = false; });
+$("tipClose").addEventListener("click", () => { $("tipSheet").hidden = true; });
+
+/* theme */
+function themeNow() { const t = document.documentElement.getAttribute("data-theme"); return t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
+function paintTheme() { $("themeBtn").textContent = themeNow() === "dark" ? "Light" : "Dark"; }
+$("themeBtn").addEventListener("click", () => { const t = themeNow() === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", t); try { localStorage.setItem("lr.theme", JSON.stringify(t)); } catch {} paintTheme(); });
+paintTheme();
+
+/* ---------- settings screen ---------- */
+function paintFacts() {
+  $("facts").innerHTML = "";
+  $("facts").append(`Ball ${S.ballMm.toFixed(1)} mm · ${S.units === "cm" ? "centimeters" : "inches"} · ${typeWord()} · `);
+  const b = document.createElement("button"); b.type = "button"; b.textContent = "change"; b.addEventListener("click", () => show("settings")); $("facts").append(b);
+}
+$("ballMm").value = S.ballMm.toFixed(1);
+function setBall(v, from) {
+  const mm = cleanBallMm(v);
+  if (mm == null) { $("ballNote").textContent = "That doesn't look like a ball size. Type millimeters, like 50.0."; $("ballNote").classList.add("warn"); return false; }
+  S.ballMm = mm; saveSettings(); paintFacts();
+  $("ballNote").classList.remove("warn");
+  $("ballNote").textContent = from === "strip" ? `Set to ${mm.toFixed(1)} mm from your strip.` : `Saved: ${mm.toFixed(1)} mm (${(mm / 25.4).toFixed(2)} in).`;
+  if (from === "strip") $("ballMm").value = mm.toFixed(1);
+  return true;
+}
+$("ballMm").addEventListener("change", () => setBall($("ballMm").value));
+$("stripBtn").addEventListener("click", () => {
+  const strip = parseFloat(String($("stripMm").value).replace(",", "."));
+  if (!(strip > 0)) { toast("Type the strip's length in millimeters first."); return; }
+  if (!setBall(stripToDiameter(strip), "strip")) toast("That strip length gives a ball size that can't be right. Check the number.");
+});
+seg($("unitSeg"), S.units, (v) => { S.units = v; saveSettings(); paintFacts(); });
+seg($("typeSeg"), S.lengthType, (v) => { S.lengthType = v; saveSettings(); paintFacts(); });
+$("locOn").checked = !!S.location;
+$("locOn").addEventListener("change", () => { S.location = $("locOn").checked; saveSettings(); });
+$("verLine").textContent = `Version ${VERSION}`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Ask the service worker whether every file is saved on the phone. If any went missing and there is signal, it fetches them again.
+function ensureOffline() {
+  return new Promise((res) => {
+    const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (!sw) return res(null);
+    const ch = new MessageChannel(), t = setTimeout(() => res(null), 9000);
+    ch.port1.onmessage = (e) => { clearTimeout(t); res(e.data); };
+    sw.postMessage({ type: "ensure" }, [ch.port2]);
+  });
+}
+async function paintOffline() {
+  let ready = false;
+  try { if ("serviceWorker" in navigator) { await Promise.race([navigator.serviceWorker.ready, sleep(4000)]); if (!navigator.serviceWorker.controller) await sleep(600); const st = await ensureOffline(); ready = !!(st && st.ready); } } catch {}
+  $("offlineState").textContent = ready ? "Saved on this phone. It opens and measures with no signal." : "Not saved yet. Open the app once with signal (or Wi-Fi) and come back to this screen.";
+  $("offlineState").style.color = ready ? "var(--ok)" : "var(--red)";
+  $("offlineState").style.fontWeight = "600";
+}
+$("updateBtn").addEventListener("click", async () => {
+  if (!("serviceWorker" in navigator)) { toast("This browser can't keep an offline copy."); return; }
+  if (!navigator.onLine) { toast("No signal right now. Try again when you have some."); return; }
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) { toast("Nothing to update yet."); return; }
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded) { reloaded = true; location.reload(); } });
+    await reg.update();
+    if (!reg.installing && !reg.waiting) toast("You have the newest version.");
+    else toast("Getting the new version…", 6000);
+  } catch { toast("Couldn't check. Try again with a better signal."); }
+});
+
+/* ---------- photo intake ---------- */
+$("takeBtn").addEventListener("click", () => $("fileCam").click());
+$("pickBtn").addEventListener("click", () => $("filePick").click());
+for (const id of ["fileCam", "filePick"]) $(id).addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0]; e.target.value = "";
+  if (!file) return;
+  busy("Opening photo…");
+  try { openEditor(await loadPhoto(file)); }
+  catch (err) { console.error(err); toast("Couldn't open that photo. Try another one."); }
+  finally { busy(""); }
+});
+// The browser turns the photo upright for us (it reads the camera's rotation tag); then we shrink it once, before any measuring.
+async function loadPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.decoding = "async";
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error("decode")); img.src = url; });
+    const { w, h } = workSize(img.naturalWidth, img.naturalHeight);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, w, h);
+    return c;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/* ---------- the editor ---------- */
+const CYAN = "#1FE5FF", YEL = "#FFD21F", HALO = "rgba(0,0,0,.85)";
+const HIT = 34, KNOB = 26, MAX_S = 8, LOUPE = 156;
+const cv = $("cv"), ctx = cv.getContext("2d"), lp = $("loupe"), lctx = lp.getContext("2d");
+const ed = { open: false, img: null, view: { s: 1, tx: 0, ty: 0 }, fitS: 1, cw: 0, ch: 0, stage: "ball", mode: "drag", located: false,
+  circle: null, edge: [], fit: null, pts: [], order: [], gesture: null, pointers: new Map(), loupe: null, raf: 0 };
+const toScreen = (p) => ({ x: p.x * ed.view.s + ed.view.tx, y: p.y * ed.view.s + ed.view.ty });
+const toImage = (x, y) => ({ x: (x - ed.view.tx) / ed.view.s, y: (y - ed.view.ty) / ed.view.s });
+const inImage = (p) => p.x >= 0 && p.y >= 0 && p.x <= ed.img.width && p.y <= ed.img.height;
+const pin = (p) => ({ x: clamp(p.x, 0, ed.img.width), y: clamp(p.y, 0, ed.img.height) });
+const currentCircle = () => (ed.mode === "tap" ? (ed.fit && ed.fit.ok ? ed.fit : null) : ed.circle);
+function currentMeasure() {
+  const c = currentCircle();
+  if (!c || ed.pts.length < 2) return null;
+  return measure({ ballMm: S.ballMm, rPx: c.r, points: ed.pts, fitErrPx: ed.mode === "tap" ? fitErrFor(ed.fit) : FIT_ERR_PX });
+}
+
+function openEditor(img) {
+  Object.assign(ed, { open: true, img, stage: "ball", located: false, circle: null, edge: [], fit: null, pts: [], order: [], gesture: null, loupe: null });
+  ed.pointers.clear();
+  $("editor").hidden = false; document.body.classList.add("locked");
+  cancelArmed = false; $("edCancel").textContent = "Cancel";
+  paintMode(ed.mode);
+  sizeCanvas(); fitView(); syncPanel(); redraw();
+  if (document.fonts && document.fonts.load) Promise.all(['400 60px "IM Fell English"', 'italic 400 30px "IM Fell English"', '600 30px "Work Sans"', '700 20px "Courier Prime"'].map((f) => document.fonts.load(f))).catch(() => {});
+}
+function closeEditor() {
+  ed.open = false; ed.img = null; $("editor").hidden = true; $("saver").hidden = true; $("tipSheet").hidden = true; document.body.classList.remove("locked");
+}
+let cancelArmed = false;
+$("edCancel").addEventListener("click", () => {
+  const started = ed.located || ed.pts.length;
+  if (started && !cancelArmed) { cancelArmed = true; $("edCancel").textContent = "Discard?"; setTimeout(() => { cancelArmed = false; $("edCancel").textContent = "Cancel"; }, 3000); return; }
+  closeEditor();
+});
+
+function sizeCanvas() {
+  const r = $("stage").getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 3);
+  ed.cw = Math.max(1, r.width); ed.ch = Math.max(1, r.height); ed.dpr = dpr;
+  cv.width = Math.round(ed.cw * dpr); cv.height = Math.round(ed.ch * dpr);
+  lp.width = Math.round(LOUPE * dpr); lp.height = Math.round(LOUPE * dpr);
+  ed.fitS = Math.min(ed.cw / ed.img.width, ed.ch / ed.img.height);
+}
+function fitView() { const s = ed.fitS; ed.view = { s, tx: (ed.cw - ed.img.width * s) / 2, ty: (ed.ch - ed.img.height * s) / 2 }; }
+function zoomTo(center, r) {
+  const s = clamp(0.26 * Math.min(ed.cw, ed.ch) / r, ed.fitS, MAX_S);
+  ed.view = { s, tx: ed.cw / 2 - center.x * s, ty: ed.ch / 2 - center.y * s };
+}
+function keepInView() {
+  const v = ed.view, m = 70;
+  v.s = clamp(v.s, ed.fitS * 0.7, MAX_S);
+  v.tx = clamp(v.tx, m - ed.img.width * v.s, ed.cw - m);
+  v.ty = clamp(v.ty, m - ed.img.height * v.s, ed.ch - m);
+}
+// The panel under the photo changes height between steps, so re-measure the photo area whenever it changes and keep the same spot centered.
+function resized() {
+  if (!ed.open || !ed.img) return;
+  const r = $("stage").getBoundingClientRect();
+  if (Math.abs(r.width - ed.cw) < 0.5 && Math.abs(r.height - ed.ch) < 0.5) return;
+  const mid = toImage(ed.cw / 2, ed.ch / 2), rel = ed.view.s / ed.fitS;
+  sizeCanvas(); ed.view.s = ed.fitS * rel; ed.view.tx = ed.cw / 2 - mid.x * ed.view.s; ed.view.ty = ed.ch / 2 - mid.y * ed.view.s; keepInView(); draw();
+}
+addEventListener("resize", resized);
+if ("ResizeObserver" in window) new ResizeObserver(resized).observe($("stage"));
+
+/* drawing: the same overlay goes on the screen, in the loupe and on the catch card */
+function halo(c, width, color, path) {
+  c.lineCap = "round"; c.lineJoin = "round";
+  c.beginPath(); path(); c.strokeStyle = HALO; c.lineWidth = width + 3.2 * (width / 2.6); c.stroke();
+  c.beginPath(); path(); c.strokeStyle = color; c.lineWidth = width; c.stroke();
+}
+function drawOverlay(c, T, o = {}) {
+  const k = o.lw || 1, P = (p) => ({ x: p.x * T.s + T.tx, y: p.y * T.s + T.ty });
+  const circ = currentCircle();
+  if (circ) {
+    const q = P({ x: circ.cx, y: circ.cy }), r = circ.r * T.s;
+    halo(c, (o.loupe ? 1.6 : 2.6) * k, CYAN, () => c.arc(q.x, q.y, r, 0, Math.PI * 2));
+    if (o.handles && ed.stage === "ball" && ed.mode === "drag") {
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2, ax = Math.cos(a), ay = Math.sin(a);
+        halo(c, 2, "#fff", () => { c.moveTo(q.x + (r + 5) * ax, q.y + (r + 5) * ay); c.lineTo(q.x + (r + KNOB - 9) * ax, q.y + (r + KNOB - 9) * ay); });
+        c.beginPath(); c.arc(q.x + (r + KNOB) * ax, q.y + (r + KNOB) * ay, 10, 0, Math.PI * 2); c.fillStyle = "#fff"; c.fill(); c.strokeStyle = "#000"; c.lineWidth = 2.5; c.stroke();
+      }
+      halo(c, 2.2, "#fff", () => { c.moveTo(q.x - 11, q.y); c.lineTo(q.x + 11, q.y); c.moveTo(q.x, q.y - 11); c.lineTo(q.x, q.y + 11); });
+    }
+  }
+  if (ed.stage === "ball" && ed.mode === "tap" && !o.card) {
+    for (const p of ed.edge) { const q = P(p); halo(c, 2, YEL, () => c.arc(q.x, q.y, o.loupe ? 5 : 8, 0, Math.PI * 2)); }
+  }
+  if (ed.pts.length && (ed.stage === "fish" || o.card)) {
+    const q = ed.pts.map(P);
+    if (q.length > 1) {
+      halo(c, 3 * k, YEL, () => { c.moveTo(q[0].x, q[0].y); for (let i = 1; i < q.length; i++) c.lineTo(q[i].x, q[i].y); });
+      const tick = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, nx = -dy / d * 13 * k, ny = dx / d * 13 * k; halo(c, 3 * k, YEL, () => { c.moveTo(a.x - nx, a.y - ny); c.lineTo(a.x + nx, a.y + ny); }); };
+      if (!o.loupe) { tick(q[0], q[1]); tick(q[q.length - 1], q[q.length - 2]); }
+    }
+    if (!o.card) q.forEach((s, i) => {
+      const end = i === 0 || (i === q.length - 1 && q.length > 1);
+      if (o.loupe) { halo(c, 1.6, "#fff", () => c.arc(s.x, s.y, 6, 0, Math.PI * 2)); return; }
+      halo(c, 2.4, end ? "#fff" : YEL, () => c.arc(s.x, s.y, end ? 14 : 11, 0, Math.PI * 2));
+      c.beginPath(); c.arc(s.x, s.y, 1.8, 0, Math.PI * 2); c.fillStyle = "#fff"; c.fill();
+      if (end) { const t = i === 0 ? "NOSE" : "TAIL"; c.font = '700 12px "Courier Prime", monospace'; c.textAlign = "center"; c.textBaseline = "middle"; const w = c.measureText(t).width + 10; c.fillStyle = "rgba(0,0,0,.8)"; c.fillRect(s.x - w / 2, s.y - 38, w, 18); c.fillStyle = "#fff"; c.fillText(t, s.x, s.y - 28.5); }
+    });
+  }
+}
+function drawPhoto(c, T, dpr) {
+  c.setTransform(T.s * dpr, 0, 0, T.s * dpr, T.tx * dpr, T.ty * dpr);
+  c.imageSmoothingEnabled = T.s < 3; c.imageSmoothingQuality = "medium";
+  c.drawImage(ed.img, 0, 0);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function draw() {
+  ed.raf = 0;
+  if (!ed.open) return;
+  const dpr = ed.dpr;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#0B0B09"; ctx.fillRect(0, 0, cv.width, cv.height);
+  drawPhoto(ctx, ed.view, dpr);
+  drawOverlay(ctx, ed.view, { handles: true });
+  if (ed.loupe) {
+    const f = ed.loupe.focus, ls = clamp(ed.view.s * 2.5, 1, 6), T = { s: ls, tx: LOUPE / 2 - f.x * ls, ty: LOUPE / 2 - f.y * ls };
+    lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.fillStyle = "#000"; lctx.fillRect(0, 0, lp.width, lp.height);
+    drawPhoto(lctx, T, dpr);
+    drawOverlay(lctx, T, { loupe: true });
+    lctx.strokeStyle = "rgba(255,255,255,.9)"; lctx.lineWidth = 1; lctx.beginPath();
+    const h = LOUPE / 2; lctx.moveTo(h - 30, h); lctx.lineTo(h - 9, h); lctx.moveTo(h + 9, h); lctx.lineTo(h + 30, h); lctx.moveTo(h, h - 30); lctx.lineTo(h, h - 9); lctx.moveTo(h, h + 9); lctx.lineTo(h, h + 30); lctx.stroke();
+    lp.classList.toggle("right", ed.loupe.finger.x < ed.cw * 0.55 && ed.loupe.finger.y < LOUPE + 70);
+    lp.hidden = false;
+  } else lp.hidden = true;
+}
+function redraw() { if (!ed.raf) ed.raf = requestAnimationFrame(draw); }
+
+/* touch: drag a handle, drag empty space to slide the photo, two fingers to zoom, tap to place */
+function hitTest(x, y) {
+  const c = [];
+  if (ed.stage === "fish") for (const p of ed.pts) c.push({ kind: "pt", p, at: toScreen(p), ref: toScreen(p) });
+  else if (ed.mode === "tap") for (const p of ed.edge) c.push({ kind: "edge", p, at: toScreen(p), ref: toScreen(p) });
+  else if (ed.circle) {
+    const o = toScreen({ x: ed.circle.cx, y: ed.circle.cy }), r = ed.circle.r * ed.view.s;
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; c.push({ kind: "rim", angle: a, at: { x: o.x + (r + KNOB) * Math.cos(a), y: o.y + (r + KNOB) * Math.sin(a) }, ref: { x: o.x + r * Math.cos(a), y: o.y + r * Math.sin(a) } }); }
+    c.push({ kind: "center", at: o, ref: o });
+  }
+  let best = null, bd = HIT;
+  for (const k of c) { const d = Math.hypot(k.at.x - x, k.at.y - y); if (d < bd) { bd = d; best = k; } }
+  return best;
+}
+const local = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+function startPinch() {
+  const [a, b] = [...ed.pointers.values()];
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  ed.gesture = { type: "pinch", d0: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), s0: ed.view.s, anchor: toImage(mid.x, mid.y) };
+  ed.loupe = null;
+}
+cv.addEventListener("pointerdown", (e) => {
+  if (!ed.open) return;
+  e.preventDefault();
+  try { cv.setPointerCapture(e.pointerId); } catch {}
+  const p = local(e); ed.pointers.set(e.pointerId, p);
+  if (ed.pointers.size === 2) { startPinch(); redraw(); return; }
+  if (ed.pointers.size > 2) return;
+  const hit = hitTest(p.x, p.y);
+  ed.gesture = hit ? { type: "handle", hit, dx: p.x - hit.ref.x, dy: p.y - hit.ref.y, id: e.pointerId }
+    : { type: "pan", x0: p.x, y0: p.y, tx0: ed.view.tx, ty0: ed.view.ty, moved: false, id: e.pointerId };
+  if (hit) moveHandle(p);
+});
+function moveHandle(p) {
+  const g = ed.gesture, h = g.hit, to = toImage(p.x - g.dx, p.y - g.dy);
+  let focus = null;
+  if (h.kind === "rim") { ed.circle = dragRim(ed.circle, h.angle, to, 4); focus = { x: ed.circle.cx + ed.circle.r * Math.cos(h.angle), y: ed.circle.cy + ed.circle.r * Math.sin(h.angle) }; }
+  else if (h.kind === "center") { const q = pin(to); ed.circle = { ...ed.circle, cx: q.x, cy: q.y }; }
+  else { const q = pin(to); h.p.x = q.x; h.p.y = q.y; focus = q; if (h.kind === "edge") ed.fit = fitCircle(ed.edge); }
+  ed.loupe = focus ? { focus, finger: p } : null;
+  syncPanel(); redraw();
+}
+cv.addEventListener("pointermove", (e) => {
+  if (!ed.open || !ed.pointers.has(e.pointerId)) return;
+  e.preventDefault();
+  const p = local(e); ed.pointers.set(e.pointerId, p);
+  const g = ed.gesture; if (!g) return;
+  if (g.type === "pinch" && ed.pointers.size >= 2) {
+    const [a, b] = [...ed.pointers.values()], mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const s = clamp(g.s0 * Math.hypot(a.x - b.x, a.y - b.y) / g.d0, ed.fitS * 0.7, MAX_S);
+    ed.view = { s, tx: mid.x - g.anchor.x * s, ty: mid.y - g.anchor.y * s }; keepInView(); redraw();
+  } else if (g.type === "handle" && g.id === e.pointerId) moveHandle(p);
+  else if (g.type === "pan" && g.id === e.pointerId) {
+    const dx = p.x - g.x0, dy = p.y - g.y0;
+    if (!g.moved && Math.hypot(dx, dy) > 9) g.moved = true;
+    if (g.moved) { ed.view.tx = g.tx0 + dx; ed.view.ty = g.ty0 + dy; keepInView(); redraw(); }
+  }
+});
+function endPointer(e, cancelled) {
+  if (!ed.pointers.has(e.pointerId)) return;
+  const p = local(e), g = ed.gesture; ed.pointers.delete(e.pointerId);
+  if (g && g.type === "pinch") {
+    if (ed.pointers.size === 1) { const [id, q] = [...ed.pointers.entries()][0]; ed.gesture = { type: "pan", x0: q.x, y0: q.y, tx0: ed.view.tx, ty0: ed.view.ty, moved: true, id }; }
+    else if (ed.pointers.size === 0) ed.gesture = null;
+    return;
+  }
+  if (g && g.id === e.pointerId) {
+    if (g.type === "pan" && !g.moved && !cancelled) onTap(p.x, p.y);
+    ed.gesture = null; ed.loupe = null; syncPanel(); redraw();
+  }
+}
+cv.addEventListener("pointerup", (e) => endPointer(e, false));
+cv.addEventListener("pointercancel", (e) => endPointer(e, true));
+cv.addEventListener("wheel", (e) => { if (!ed.open) return; e.preventDefault(); const p = local(e), a = toImage(p.x, p.y), s = clamp(ed.view.s * Math.exp(-e.deltaY * 0.0016), ed.fitS * 0.7, MAX_S); ed.view = { s, tx: p.x - a.x * s, ty: p.y - a.y * s }; keepInView(); redraw(); }, { passive: false });
+for (const ev of ["gesturestart", "gesturechange"]) $("editor").addEventListener(ev, (e) => e.preventDefault());
+
+function onTap(x, y) {
+  const raw = toImage(x, y);
+  if (!inImage(raw)) return;
+  if (ed.stage === "ball") {
+    if (!ed.located) {
+      ed.located = true;
+      const r = 0.035 * Math.max(ed.img.width, ed.img.height);
+      ed.circle = { cx: raw.x, cy: raw.y, r };
+      zoomTo(raw, r);
+    } else if (ed.mode === "drag") {
+      ed.circle = { ...ed.circle, cx: raw.x, cy: raw.y };
+      if (ed.circle.r * ed.view.s < 40) zoomTo(raw, ed.circle.r);
+    } else { ed.edge.push(raw); ed.fit = fitCircle(ed.edge); }
+  } else if (ed.pts.length < 2) { ed.pts.push(raw); ed.order.push(raw); }
+  syncPanel(); redraw();
+}
+
+/* panel under the photo */
+function syncPanel() {
+  const ball = ed.stage === "ball", c = currentCircle();
+  $("pBall").hidden = !ball; $("pFish").hidden = ball;
+  $("pBall").style.display = ball ? "grid" : "none"; $("pFish").style.display = ball ? "none" : "grid";
+  $("st1").classList.toggle("on", ball); $("st2").classList.toggle("on", !ball); $("st3").classList.remove("on");
+  if (ball) {
+    let hint;
+    if (!ed.located) hint = "Tap the ball in the photo.";
+    else if (ed.mode === "drag") hint = "Drag the white dots until the circle hugs the ball's edge. Drag the middle cross to move it. Pinch to zoom.";
+    else if (ed.fit && ed.fit.ok) hint = `Circle fits your ${ed.edge.length} taps. Add more, or drag a spot to fix it.`;
+    else if (ed.edge.length >= 3 && ed.fit) hint = ed.fit.message;
+    else hint = ed.edge.length ? `${ed.edge.length} down. Tap ${3 - ed.edge.length} more spot${ed.edge.length === 2 ? "" : "s"} around the ball's edge.` : "Tap 3 or more spots around the ball's edge, spread out.";
+    $("ballHint").textContent = hint;
+    const px = c ? 2 * c.r : 0, small = c && px < 100 && ed.located;
+    $("ballWarn").hidden = !small;
+    if (small) $("ballWarn").textContent = `The ball is only ${Math.round(px)} pixels across, so this reading will be rough. Next time move closer or zoom in.`;
+    $("toFish").disabled = !c || !ed.located;
+    $("zoomBall").disabled = !c; $("undoEdge").hidden = ed.mode !== "tap"; $("undoEdge").disabled = !ed.edge.length;
+    $("modeSeg").style.visibility = ed.located ? "visible" : "hidden";
+  } else {
+    const n = ed.pts.length, m = currentMeasure();
+    $("fishHint").textContent = n === 0 ? "Tap the tip of the nose." : n === 1 ? (S.lengthType === "fork" ? "Now tap the fork of the tail." : "Now tap the tip of the tail.") : "Drag either end to fine-tune. Fish curved? Add a bend point and drag it onto the body.";
+    $("reading").hidden = !m;
+    if (m) {
+      $("rNum").textContent = fmtNumber(m.mm, S.units); $("rUnit").textContent = S.units;
+      $("rPm").textContent = `± ${fmtPlusMinus(m.pmMm, S.units)}`;
+      $("rSub").textContent = `${fmtLength(m.mm, otherUnits(S.units))} · ${typeWord()} · ball ${Math.round(m.ballPx)} px across`;
+    }
+    $("fishWarn").hidden = !(m && m.small);
+    if (m && m.small) $("fishWarn").textContent = "The ball is small in this photo, so the range is wide.";
+    $("addBend").disabled = n < 2; $("undoPt").disabled = n === 0; $("toSave").disabled = !m;
+  }
+}
+const paintMode = seg($("modeSeg"), ed.mode, (v) => {
+  if (v === ed.mode) return;
+  if (v === "drag" && ed.fit && ed.fit.ok) ed.circle = { cx: ed.fit.cx, cy: ed.fit.cy, r: ed.fit.r };
+  if (v === "drag" && !ed.circle) { const m = toImage(ed.cw / 2, ed.ch / 2); ed.circle = { cx: m.x, cy: m.y, r: 0.2 * Math.min(ed.cw, ed.ch) / ed.view.s }; }
+  ed.mode = v; if (v === "tap") ed.fit = fitCircle(ed.edge);
+  syncPanel(); redraw();
+});
+$("zoomBall").addEventListener("click", () => { const c = currentCircle(); if (c) { zoomTo({ x: c.cx, y: c.cy }, c.r); redraw(); } });
+$("fitAll").addEventListener("click", () => { fitView(); redraw(); });
+$("undoEdge").addEventListener("click", () => { ed.edge.pop(); ed.fit = fitCircle(ed.edge); syncPanel(); redraw(); });
+$("toFish").addEventListener("click", () => { if (!currentCircle()) return; ed.stage = "fish"; fitView(); syncPanel(); redraw(); });
+$("backBall").addEventListener("click", () => { ed.stage = "ball"; const c = currentCircle(); if (c) zoomTo({ x: c.cx, y: c.cy }, c.r); syncPanel(); redraw(); });
+$("addBend").addEventListener("click", () => { const b = bendSpot(ed.pts); if (!b) return; ed.pts.splice(b.index, 0, b.point); ed.order.push(b.point); syncPanel(); redraw(); });
+$("undoPt").addEventListener("click", () => { const p = ed.order.pop(); if (!p) return; const i = ed.pts.indexOf(p); if (i >= 0) ed.pts.splice(i, 1); syncPanel(); redraw(); });
+
+/* ---------- catch card ---------- */
+function renderCard({ species, when }) {
+  const img = ed.img, m = currentMeasure();
+  const k = Math.min(1200 / img.width, 1500 / img.height), pw = Math.round(img.width * k), ph = Math.round(img.height * k);
+  const u = pw / 1200, bh = Math.round(34 * u), fh = Math.round(318 * u), pad = 40 * u, base = ph + bh;
+  const c = document.createElement("canvas"); c.width = pw; c.height = ph + fh;
+  const x = c.getContext("2d");
+  x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, pw, ph);
+  drawOverlay(x, { s: k, tx: 0, ty: 0 }, { lw: 2.2 * u, card: true });
+  x.fillStyle = "#F5EFDD"; x.fillRect(0, ph, pw, fh);
+  x.fillStyle = "#F2BC1B"; x.fillRect(0, ph, pw, bh);
+  x.fillStyle = "#191813";
+  for (let i = 0, X = 0; X < pw; i++, X += 10 * u) x.fillRect(Math.round(X), ph, Math.max(1, Math.round(1.8 * u)), Math.round(bh * (i % 8 === 0 ? 0.78 : i % 4 === 0 ? 0.52 : 0.3)));
+  x.fillRect(0, base, pw, Math.max(1, Math.round(2 * u)));
+  x.textBaseline = "alphabetic"; x.textAlign = "left";
+  x.font = `600 ${Math.round(128 * u)}px "Work Sans", system-ui, sans-serif`;
+  const big = fmtNumber(m.mm, S.units); x.fillText(big, pad, base + 128 * u);
+  const bw = x.measureText(big).width;
+  x.font = `600 ${Math.round(54 * u)}px "Work Sans", system-ui, sans-serif`; x.fillText(S.units, pad + bw + 14 * u, base + 128 * u);
+  x.fillStyle = "#565243"; x.font = `700 ${Math.round(29 * u)}px "Courier Prime", "Courier New", monospace`;
+  x.fillText(`± ${fmtPlusMinus(m.pmMm, S.units)} ${S.units}  ·  ${fmtLength(m.mm, otherUnits(S.units))}  ·  ${typeWord()}`, pad, base + 180 * u);
+  x.fillStyle = "#191813"; x.font = `600 ${Math.round(46 * u)}px "Work Sans", system-ui, sans-serif`; x.fillText(species, pad, base + 246 * u);
+  x.textAlign = "right";
+  x.font = `700 ${Math.round(30 * u)}px "Courier Prime", "Courier New", monospace`; x.fillText("L I A R ' S   R U L E R", pw - pad, base + 70 * u);
+  x.font = `italic ${Math.round(42 * u)}px "IM Fell English", Georgia, serif`; x.fillText("The ball doesn't lie.", pw - pad, base + 122 * u);
+  x.fillStyle = "#565243"; x.font = `${Math.round(29 * u)}px "Courier Prime", "Courier New", monospace`; x.fillText(fmtWhen(when), pw - pad, base + 246 * u);
+  return c;
+}
+function thumbOf(card, photoH) {
+  const s = Math.min(card.width, photoH), t = document.createElement("canvas"); t.width = t.height = 220;
+  t.getContext("2d").drawImage(card, (card.width - s) / 2, (photoH - s) / 2, s, s, 0, 0, 220, 220);
+  return t.toDataURL("image/jpeg", 0.72);
+}
+let cardCanvas = null, prevUrl = "";
+async function paintCardPreview() {
+  cardCanvas = renderCard({ species: $("fSpecies").value, when: $("fWhen").value });
+  const blob = await new Promise((r) => cardCanvas.toBlob(r, "image/jpeg", 0.8));
+  if (prevUrl) URL.revokeObjectURL(prevUrl);
+  prevUrl = URL.createObjectURL(blob); $("cardPrev").src = prevUrl;
+}
+for (const s of SPECIES) { const o = document.createElement("option"); o.textContent = s; $("fSpecies").append(o); }
+$("toSave").addEventListener("click", async () => {
+  if (!currentMeasure()) return;
+  $("fWhen").value = nowLocal(); $("fNotes").value = "";
+  try { const last = localStorage.getItem("lr.species"); if (last && SPECIES.includes(last)) $("fSpecies").value = last; } catch {}
+  $("st1").classList.remove("on"); $("st2").classList.remove("on"); $("st3").classList.add("on");
+  if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch {} }
+  await paintCardPreview();
+  $("saver").hidden = false; $("saver").scrollTop = 0;
+});
+$("fSpecies").addEventListener("change", paintCardPreview);
+$("fWhen").addEventListener("change", paintCardPreview);
+$("saveBack").addEventListener("click", () => { $("saver").hidden = true; syncPanel(); });
+function whereAmI() {
+  return new Promise((res) => {
+    if (!S.location || !navigator.geolocation) return res(null);
+    navigator.geolocation.getCurrentPosition((p) => res({ lat: p.coords.latitude, lon: p.coords.longitude }), () => res(null), { enableHighAccuracy: true, timeout: 7000, maximumAge: 120000 });
+  });
+}
+$("saveBtn").addEventListener("click", async () => {
+  const m = currentMeasure(); if (!m) return;
+  $("saveBtn").disabled = true; busy("Saving…");
+  try {
+    const species = $("fSpecies").value, when = $("fWhen").value || nowLocal();
+    const card = renderCard({ species, when }), photoH = Math.round(ed.img.height * Math.min(1200 / ed.img.width, 1500 / ed.img.height));
+    const blob = await new Promise((r) => card.toBlob(r, "image/jpeg", 0.9));
+    const buf = await blob.arrayBuffer(), spot = await whereAmI();
+    const meta = { when, species, notes: $("fNotes").value.trim(), lengthMm: m.mm, pmMm: m.pmMm, lengthType: S.lengthType, units: S.units, ballMm: S.ballMm, ballPx: Math.round(m.ballPx), thumb: thumbOf(card, photoH), lat: spot ? spot.lat : null, lon: spot ? spot.lon : null };
+    const id = await store.add(meta, { buf, type: "image/jpeg" });
+    try { localStorage.setItem("lr.species", species); } catch {}
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    closeEditor(); show("log"); await openDetail(id);
+    toast("Saved to your log.");
+  } catch (err) { console.error(err); toast("Couldn't save. Your phone may be out of storage, or private browsing is on."); }
+  finally { busy(""); $("saveBtn").disabled = false; }
+});
+
+/* ---------- log and catch detail ---------- */
+async function renderLog() {
+  let all = [];
+  try { all = await store.list(); } catch (err) { console.error(err); }
+  all.sort((a, b) => (a.when < b.when ? 1 : a.when > b.when ? -1 : b.id - a.id));
+  const best = {}; for (const c of all) if (!best[c.species] || c.lengthMm > best[c.species].lengthMm) best[c.species] = c;
+  const ul = $("catches"); ul.innerHTML = "";
+  for (const c of all) {
+    const li = document.createElement("li"), b = document.createElement("button"); b.type = "button"; b.className = "catch";
+    const im = document.createElement("img"); im.src = c.thumb; im.alt = ""; im.loading = "lazy";
+    const mid = document.createElement("span"); mid.style.display = "grid";
+    const len = document.createElement("span"); len.className = "len"; len.textContent = fmtLength(c.lengthMm, S.units);
+    const sp = document.createElement("span"); sp.className = "sp"; sp.textContent = c.species;
+    const dt = document.createElement("span"); dt.className = "dt"; dt.textContent = fmtDay(c.when);
+    mid.append(len, sp, dt); b.append(im, mid);
+    if (best[c.species] === c && all.filter((o) => o.species === c.species).length > 1) { const bd = document.createElement("span"); bd.className = "badge"; bd.textContent = "Biggest"; b.append(bd); }
+    b.addEventListener("click", () => openDetail(c.id)); li.append(b); ul.append(li);
+  }
+  $("logEmpty").hidden = all.length > 0;
+  $("logTitle").textContent = all.length ? `${all.length} catch${all.length === 1 ? "" : "es"}` : "No catches yet";
+  const top = all.slice().sort((a, b) => b.lengthMm - a.lengthMm)[0];
+  $("bestPlate").hidden = !top;
+  if (top) { $("bestLen").textContent = fmtLength(top.lengthMm, S.units); $("bestWhat").textContent = `${top.species}, ${fmtDay(top.when)}`; }
+}
+const det = { id: null, file: null, url: "", armed: false };
+async function openDetail(id) {
+  const rec = await store.get(id); if (!rec || !rec.card) { toast("That catch is missing its card."); return; }
+  const c = rec.meta;
+  det.id = id; det.armed = false; $("dDelete").textContent = "Delete this catch";
+  det.file = new File([rec.card.buf], cardName(c.species, c.lengthMm, S.units) + ".jpg", { type: "image/jpeg" });
+  if (det.url) URL.revokeObjectURL(det.url);
+  det.url = URL.createObjectURL(det.file); $("dImg").src = det.url; $("dImg").alt = `${c.species}, ${fmtLength(c.lengthMm, S.units)}`;
+  $("dLen").textContent = `${fmtLength(c.lengthMm, S.units)} ± ${fmtPlusMinus(c.pmMm, S.units)}`;
+  $("dWhat").textContent = `${c.species} · ${fmtWhen(c.when)}`;
+  $("dFacts").textContent = `${c.lengthType === "fork" ? "fork length" : "total length"} · ball ${Number(c.ballMm).toFixed(1)} mm, ${c.ballPx} px across${c.lat != null ? ` · ${c.lat.toFixed(4)}, ${c.lon.toFixed(4)}` : ""}`;
+  $("dNotes").textContent = c.notes || "";
+  $("detail").hidden = false; $("detail").scrollTop = 0; document.body.classList.add("locked");
+}
+function closeDetail() { $("detail").hidden = true; document.body.classList.remove("locked"); renderLog(); }
+$("dClose").addEventListener("click", closeDetail);
+$("dShare").addEventListener("click", async () => {
+  const f = det.file; if (!f) return;
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    try { await navigator.share({ files: [f], title: "Liar's Ruler" }); } catch (err) { if (err && err.name !== "AbortError") toast("Sharing didn't go through."); }
+  } else { const a = document.createElement("a"); a.href = det.url; a.download = f.name; document.body.append(a); a.click(); a.remove(); toast("Card saved to your downloads."); }
+});
+$("dDelete").addEventListener("click", async () => {
+  if (!det.armed) { det.armed = true; $("dDelete").textContent = "Tap again to delete for good"; setTimeout(() => { det.armed = false; $("dDelete").textContent = "Delete this catch"; }, 3500); return; }
+  try { await store.remove(det.id); toast("Deleted."); } catch { toast("Couldn't delete that."); }
+  closeDetail();
+});
+
+/* ---------- start ---------- */
+paintFacts();
+show(S.tipsSeen ? "measure" : "tips");
+window.LR = { ed, S, store, toScreen, toImage, currentCircle, currentMeasure, VERSION };
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(() => sleep(1500)).then(ensureOffline).catch(() => {}));
+</script>
+</body>
+</html>
