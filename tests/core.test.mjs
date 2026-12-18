@@ -2,7 +2,7 @@
 import {
   MM_PER_IN, arcDeg, bendSpot, cardName, cleanBallMm, dragRim, fitCircle, fitErrFor, fmtLength, fmtNumber, fmtPlusMinus,
   kasaFit, measure, mmPerPx, pathPx, stripToDiameter, workSize, cleanBallNumber, cleanBalls, nextBallNumber, tagUrl, webappUrl,
-  findBall, rimPoints, fitBallRim, locateBall, lensFactor, focalPx, focal35FromJpeg, focal35FromPhoto, cameraDistanceMm, crc32, zipStore, zipList, zipRaw, zipIntact, catchKey, cleanCatch, looksJpeg, mergeBalls, backupName, backupCardName,
+  findBall, rimPoints, fitBallRim, locateBall, lensFactor, focalPx, focal35FromJpeg, focal35FromPhoto, cameraDistanceMm, crc32, zipStore, zipList, zipRaw, zipIntact, catchKey, cleanCatch, looksJpeg, mergeBalls, backupName, backupCardName, cleanAngler, anglerBoard, rememberAnglers,
 } from "../ruler-core.js";
 
 let failed = 0, ran = 0;
@@ -307,6 +307,17 @@ check("focal length in pixels: 26 mm on a 4000 x 3000 photo is about 3004", near
   check("restoring ball sizes: fills in an untouched ball, adds a missing one, leaves a typed one alone", mb.changed === 2 && JSON.stringify(mb.balls) === JSON.stringify([{ n: 1, mm: 50.2 }, { n: 2, mm: 49.8 }, { n: 4, mm: 50.1 }]));
   check("restoring ball sizes: junk or nothing changes nothing", mergeBalls([{ n: 1, mm: 50.2 }], null).changed === 0 && mergeBalls([{ n: 1, mm: 50.2 }], [{ n: "x", mm: "y" }]).balls.length === 1 && mergeBalls([{ n: 1, mm: 50.2 }], [{ n: 1, mm: 50 }]).balls[0].mm === 50.2);
   check("backup and card file names", backupName(new Date(2026, 5, 24, 7, 5)) === "liars-ruler-backup-2026-06-24-0705.zip" && backupCardName(0, fish) === "cards/001-2026-06-24-northern-pike-41.5in.jpg");
+}
+
+/* ---------- who caught it ---------- */
+{
+  check("a name is tidied and capped; things that aren't names are blank", cleanAngler("  Tony   C ") === "Tony C" && cleanAngler("x".repeat(50)).length === 30 && cleanAngler(null) === "" && cleanAngler(7) === "" && cleanAngler("   ") === "");
+  const f = (angler, lengthMm, species = "Northern pike") => ({ angler, lengthMm, species, when: "2026-06-24T10:00", ballMm: 50.2, ballPx: 90 });
+  const board = anglerBoard([f("Tony", 900), f("tony", 1050), f("Jesse", 1100, "Walleye"), f("", 2000), f(undefined, 1500), f("Sam", 700)]);
+  check("who caught what: one row each, biggest fish first, capitals don't split a person, unnamed fish left out", board.length === 3 && board.map((r) => r.name).join() === "Jesse,Tony,Sam" && board[1].count === 2 && board[1].best.lengthMm === 1050 && board[0].best.species === "Walleye" && anglerBoard([f("", 5)]).length === 0);
+  check("remembered names: newest first, no repeats, twelve at most", rememberAnglers(["Tony", "Jesse"], ["jesse", " Sam "]).join() === "jesse,Sam,Tony" && rememberAnglers(null, ["A"]).join() === "A" && rememberAnglers(Array.from({ length: 20 }, (_, i) => "N" + i), []).length === 12);
+  const kept = cleanCatch({ ...f("  Tony  ", 1016), units: "in" });
+  check("the name goes through a backup, and a catch without one gets no name field", kept.angler === "Tony" && !("angler" in cleanCatch(f("", 1016))) && !("angler" in cleanCatch(f(42, 1016))) && catchKey(kept) === catchKey(cleanCatch(f("", 1016))));
 }
 
 console.log(`\n${ran - failed} of ${ran} checks passed`);

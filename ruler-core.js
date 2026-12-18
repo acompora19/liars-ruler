@@ -692,6 +692,8 @@ export function cleanCatch(o) {
   };
   const wx = cleanWx(o.wx);
   if (wx) out.wx = wx;
+  const who = cleanAngler(o.angler);
+  if (who) out.angler = who;
   return out;
 }
 /** Does this start like a JPEG picture? */
@@ -782,4 +784,31 @@ export function typicalWeightLb(species, lengthMm, lengthType = "total") {
 export function fmtWeight(lb, units = "in") {
   if (units === "cm") return `${(lb * 0.45359237).toFixed(1)} kg`;
   return lb < 10 ? `${lb.toFixed(1)} lb` : `${Math.round(lb)} lb`;
+}
+
+/* ---------- who caught it ---------- */
+
+/** A name as typed, tidied: single spaces, 30 characters at most. Anything that isn't a name is "". */
+export function cleanAngler(v) {
+  return typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 30) : "";
+}
+/**
+ * Who caught what: one row per named angler, [{name, count, best}], biggest fish first. "tony" and "Tony" are one person,
+ * shown the way the name was first typed. Catches with no name are left out.
+ */
+export function anglerBoard(catches) {
+  const by = new Map();
+  for (const c of catches) {
+    const name = cleanAngler(c.angler); if (!name) continue;
+    const k = name.toLowerCase(), row = by.get(k) || { name, count: 0, best: null };
+    row.count++; if (!row.best || c.lengthMm > row.best.lengthMm) row.best = c;
+    by.set(k, row);
+  }
+  return [...by.values()].sort((a, b) => b.best.lengthMm - a.best.lengthMm || a.name.localeCompare(b.name));
+}
+/** Add names to the remembered list, newest first, no repeats whatever the capitals, 12 at most. */
+export function rememberAnglers(list, names) {
+  const out = [];
+  for (const n of [...names, ...(Array.isArray(list) ? list : [])]) { const c = cleanAngler(n); if (c && !out.some((o) => o.toLowerCase() === c.toLowerCase())) out.push(c); }
+  return out.slice(0, 12);
 }

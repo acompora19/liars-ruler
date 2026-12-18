@@ -161,6 +161,12 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 .chips button{min-width:52px;min-height:52px;border:2px solid var(--ink);border-radius:4px;background:var(--paper);font-weight:600;font-size:1.15rem;padding:0 10px}
 .chips button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
 .ed-panel .chips .lab{font-size:.95rem}
+.chips.names button{font-size:1rem;min-height:46px}
+.who{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--rule);align-items:baseline}
+.who:first-child{border-top:0;padding-top:0}
+.who .nm{font-weight:600}
+.who .ln{font-weight:600;font-variant-numeric:tabular-nums}
+.who .sub{grid-column:1 / -1}
 .ed-panel .chips button{min-width:46px;min-height:44px}
 .btn.small{min-height:44px;padding:6px 12px;font-size:.95rem}
 .ballrow{display:grid;grid-template-columns:4.4em 1fr auto auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--rule)}
@@ -253,6 +259,11 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
       <p class="hint">Kept on this phone only. Nothing is uploaded.</p>
       <ul class="catches" id="catches"></ul>
       <p class="empty" id="logEmpty">Measure a fish and save it. It shows up here.</p>
+    </div>
+    <div class="plate" id="whoPlate" hidden>
+      <span class="label">Who caught what</span>
+      <h2>The standings</h2>
+      <div id="whoRows"></div>
     </div>
     <div class="plate">
       <span class="label">Safekeeping</span>
@@ -440,6 +451,9 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
     <img class="cardimg" id="cardPrev" alt="Your catch card: the photo with the measuring line and the length underneath.">
     <label class="field"><span>Species</span><select id="fSpecies"></select></label>
     <label class="field"><span>When</span><input id="fWhen" type="datetime-local"><span class="hint" id="fWhenNote" hidden>Filled in from the photo, so a fish measured later keeps the time it was caught.</span></label>
+    <div class="field"><label for="fWho"><span style="font-weight:600">Who caught it</span></label>
+      <input id="fWho" type="text" maxlength="30" autocomplete="off" autocapitalize="words" placeholder="Name (leave blank if you like)">
+      <div class="chips names" id="whoChips" hidden></div></div>
     <label class="field"><span>Notes</span><textarea id="fNotes" placeholder="Lure, depth, who netted it"></textarea></label>
     <button class="btn go big" id="saveBtn" type="button">Save to log</button>
     <button class="btn quiet big" id="saveBack" type="button">Back to the photo</button>
@@ -482,15 +496,15 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <div id="toast" role="status" hidden></div>
 
 <script type="module">
-import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, fitCircle, fitErrFor, fmtLength, cameraDistanceMm, focal35FromPhoto, focalPx, lensFactor, locateBall, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize, zipStore, zipList, zipRaw, zipIntact, catchKey, cleanCatch, looksJpeg, mergeBalls, backupName, backupCardName, takenFromPhoto, typicalWeightLb, fmtWeight } from "./ruler-core.js";
+import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, fitCircle, fitErrFor, fmtLength, cameraDistanceMm, focal35FromPhoto, focalPx, lensFactor, locateBall, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize, zipStore, zipList, zipRaw, zipIntact, catchKey, cleanCatch, looksJpeg, mergeBalls, backupName, backupCardName, takenFromPhoto, typicalWeightLb, fmtWeight, cleanAngler, anglerBoard, rememberAnglers } from "./ruler-core.js";
 import { MIN, HOUR, DAY, lightTimes, moon, moonDay, compass16, windOnto, spotKey, forecastUrl, geocodeUrl, cleanSpot, placeToSpot, parseLatLon, packForecast, validPack, hourIndex, hourAt, packEnd, trendWord, trendMeans, isStorm, skyWord, boatLevel, BOAT_WORDS, dayRows, conditionsAt, wxLine, pressureSeries, headingOf, easeHeading, relWind, compassWord } from "./weather-core.js";
 
-const VERSION = "lr-v12"; // keep in step with sw.js
+const VERSION = "lr-v13"; // keep in step with sw.js
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /* ---------- settings (kept on this phone) ---------- */
-const DEFAULTS = { balls: null, ball: 1, units: "in", lengthType: "total", location: false, tipsSeen: false, spot: null, spots: [] };
+const DEFAULTS = { balls: null, ball: 1, units: "in", lengthType: "total", location: false, tipsSeen: false, spot: null, spots: [], anglers: [], angler: "" };
 function loadSettings() { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("lr.settings") || "{}") }; } catch { return { ...DEFAULTS }; } }
 const S = loadSettings();
 // Balls are numbered like the ones engraved on top (1 to 5). Each has its own measured size; the app remembers the last one used.
@@ -498,6 +512,7 @@ S.balls = cleanBalls(S.balls, S.ballMm); delete S.ballMm;
 if (!S.balls.some((b) => b.n === S.ball)) S.ball = S.balls[0].n;
 const curBall = () => S.balls.find((b) => b.n === S.ball) || S.balls[0];
 S.spots = (Array.isArray(S.spots) ? S.spots : []).map(cleanSpot).filter(Boolean).slice(0, 5); S.spot = cleanSpot(S.spot);
+S.anglers = rememberAnglers(S.anglers, []); S.angler = cleanAngler(S.angler);
 function saveSettings() { try { localStorage.setItem("lr.settings", JSON.stringify(S)); } catch {} }
 const typeWord = () => (S.lengthType === "fork" ? "fork length" : "total length");
 
@@ -1082,10 +1097,10 @@ $("addBend").addEventListener("click", () => { const b = bendSpot(ed.pts); if (!
 $("undoPt").addEventListener("click", () => { const p = ed.order.pop(); if (!p) return; const i = ed.pts.indexOf(p); if (i >= 0) ed.pts.splice(i, 1); syncPanel(); redraw(); });
 
 /* ---------- catch card ---------- */
-function renderCard({ species, when }) {
+function renderCard({ species, when, who }) {
   const img = ed.img, m = currentMeasure();
   const k = Math.min(1200 / img.width, 1500 / img.height), pw = Math.round(img.width * k), ph = Math.round(img.height * k);
-  const u = pw / 1200, bh = Math.round(34 * u), fh = Math.round(318 * u), pad = 40 * u, base = ph + bh;
+  const u = pw / 1200, bh = Math.round(34 * u), fh = Math.round((who ? 364 : 318) * u), pad = 40 * u, base = ph + bh;   // a name adds one line to the footer
   const c = document.createElement("canvas"); c.width = pw; c.height = ph + fh;
   const x = c.getContext("2d");
   x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, pw, ph);
@@ -1103,6 +1118,7 @@ function renderCard({ species, when }) {
   x.fillStyle = "#565243"; x.font = `700 ${Math.round(29 * u)}px "Courier Prime", "Courier New", monospace`;
   x.fillText(`± ${fmtPlusMinus(m.pmMm, S.units)} ${S.units}  ·  ${fmtLength(m.mm, otherUnits(S.units))}  ·  ${typeWord()}`, pad, base + 180 * u);
   x.fillStyle = "#191813"; x.font = `600 ${Math.round(46 * u)}px "Work Sans", system-ui, sans-serif`; x.fillText(species, pad, base + 246 * u);
+  if (who) { x.fillStyle = "#565243"; x.font = `700 ${Math.round(29 * u)}px "Courier Prime", "Courier New", monospace`; x.fillText(`Caught by ${who}`, pad, base + 294 * u); x.fillStyle = "#191813"; }
   x.textAlign = "right";
   x.font = `700 ${Math.round(30 * u)}px "Courier Prime", "Courier New", monospace`; x.fillText("L I A R ' S   R U L E R", pw - pad, base + 70 * u);
   x.font = `italic ${Math.round(42 * u)}px "IM Fell English", Georgia, serif`; x.fillText("The ball doesn't lie.", pw - pad, base + 122 * u);
@@ -1115,15 +1131,19 @@ function thumbOf(card, photoH) {
   return t.toDataURL("image/jpeg", 0.72);
 }
 let cardCanvas = null, prevUrl = "";
+let prevSeq = 0;
 async function paintCardPreview() {
-  cardCanvas = renderCard({ species: $("fSpecies").value, when: $("fWhen").value });
+  const seq = ++prevSeq;
+  cardCanvas = renderCard({ species: $("fSpecies").value, when: $("fWhen").value, who: cleanAngler($("fWho").value) });
   const blob = await new Promise((r) => cardCanvas.toBlob(r, "image/jpeg", 0.8));
+  if (seq !== prevSeq) return;   // a newer preview is already on its way; don't let this older one land on top of it
   if (prevUrl) URL.revokeObjectURL(prevUrl);
   prevUrl = URL.createObjectURL(blob); $("cardPrev").src = prevUrl;
 }
 for (const s of SPECIES) { const o = document.createElement("option"); o.textContent = s; $("fSpecies").append(o); }
 $("toSave").addEventListener("click", async () => {
   if (!currentMeasure()) return;
+  $("fWho").value = S.angler || ""; paintWhoChips();
   const fromPhoto = !!ed.taken && ed.taken <= nowLocal();
   $("fWhen").value = fromPhoto ? ed.taken : nowLocal(); $("fNotes").value = ""; $("fWhenNote").hidden = !fromPhoto;
   try { const last = localStorage.getItem("lr.species"); if (last && SPECIES.includes(last)) $("fSpecies").value = last; } catch {}
@@ -1134,6 +1154,12 @@ $("toSave").addEventListener("click", async () => {
 });
 $("fSpecies").addEventListener("change", paintCardPreview);
 $("fWhen").addEventListener("change", paintCardPreview);
+$("fWho").addEventListener("change", () => { paintWhoChips(); paintCardPreview(); });
+// One-tap names: everyone who has caught a fish on this phone.
+function paintWhoChips() {
+  const box = $("whoChips"), cur = cleanAngler($("fWho").value).toLowerCase(); box.innerHTML = ""; box.hidden = !S.anglers.length;
+  for (const n of S.anglers) { const b = document.createElement("button"); b.type = "button"; b.textContent = n; b.setAttribute("aria-pressed", String(n.toLowerCase() === cur)); b.addEventListener("click", () => { $("fWho").value = n; paintWhoChips(); paintCardPreview(); }); box.append(b); }
+}
 $("saveBack").addEventListener("click", () => { $("saver").hidden = true; syncPanel(); });
 function whereAmI() {
   return new Promise((res) => {
@@ -1146,11 +1172,14 @@ $("saveBtn").addEventListener("click", async () => {
   $("saveBtn").disabled = true; busy("Saving…");
   try {
     const species = $("fSpecies").value, when = $("fWhen").value || nowLocal();
-    const card = renderCard({ species, when }), photoH = Math.round(ed.img.height * Math.min(1200 / ed.img.width, 1500 / ed.img.height));
+    const who = cleanAngler($("fWho").value);
+    const card = renderCard({ species, when, who }), photoH = Math.round(ed.img.height * Math.min(1200 / ed.img.width, 1500 / ed.img.height));
     const blob = await new Promise((r) => card.toBlob(r, "image/jpeg", 0.9));
     const buf = await blob.arrayBuffer(), spot = await whereAmI();
     const meta = { when, species, notes: $("fNotes").value.trim(), lengthMm: m.mm, pmMm: m.pmMm, lengthType: S.lengthType, units: S.units, ball: curBall().n, ballMm: curBall().mm, ballPx: Math.round(m.ballPx), fit: currentCircle().auto ? "auto" : "hand", f35: ed.f35, thumb: thumbOf(card, photoH), lat: spot ? spot.lat : null, lon: spot ? spot.lon : null };
     const stamp = wxStamp(when); if (stamp) meta.wx = stamp;
+    if (who) { meta.angler = who; S.anglers = rememberAnglers(S.anglers, [who]); }
+    S.angler = who; saveSettings();
     const id = await store.add(meta, { buf, type: "image/jpeg" });
     try { localStorage.setItem("lr.species", species); } catch {}
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -1172,7 +1201,7 @@ async function renderLog() {
     const im = document.createElement("img"); im.src = c.thumb; im.alt = ""; im.loading = "lazy";
     const mid = document.createElement("span"); mid.style.display = "grid";
     const len = document.createElement("span"); len.className = "len"; len.textContent = fmtLength(c.lengthMm, S.units);
-    const sp = document.createElement("span"); sp.className = "sp"; sp.textContent = c.species;
+    const sp = document.createElement("span"); sp.className = "sp"; sp.textContent = c.angler ? `${c.species} · ${c.angler}` : c.species;
     const dt = document.createElement("span"); dt.className = "dt"; dt.textContent = fmtDay(c.when);
     mid.append(len, sp, dt); b.append(im, mid);
     if (best[c.species] === c && all.filter((o) => o.species === c.species).length > 1) { const bd = document.createElement("span"); bd.className = "badge"; bd.textContent = "Biggest"; b.append(bd); }
@@ -1182,7 +1211,15 @@ async function renderLog() {
   $("logTitle").textContent = all.length ? `${all.length} catch${all.length === 1 ? "" : "es"}` : "No catches yet";
   const top = all.slice().sort((a, b) => b.lengthMm - a.lengthMm)[0];
   $("bestPlate").hidden = !top;
-  if (top) { $("bestLen").textContent = fmtLength(top.lengthMm, S.units); $("bestWhat").textContent = `${top.species}, ${fmtDay(top.when)}`; }
+  if (top) { $("bestLen").textContent = fmtLength(top.lengthMm, S.units); $("bestWhat").textContent = `${top.species}${top.angler ? ", " + top.angler : ""}, ${fmtDay(top.when)}`; }
+  const board = anglerBoard(all), rows = $("whoRows"); $("whoPlate").hidden = !board.length; rows.innerHTML = "";
+  for (const r of board) {
+    const row = document.createElement("div"); row.className = "who";
+    const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = r.name;
+    const ln = document.createElement("span"); ln.className = "ln"; ln.textContent = fmtLength(r.best.lengthMm, S.units);
+    const sub = document.createElement("span"); sub.className = "hint sub"; sub.textContent = `${r.count} fish · biggest: ${r.best.species.toLowerCase()}, ${fmtDay(r.best.when)}`;
+    row.append(nm, ln, sub); rows.append(row);
+  }
   paintBackup(all);
 }
 const det = { id: null, file: null, url: "", armed: false };
@@ -1194,7 +1231,7 @@ async function openDetail(id) {
   if (det.url) URL.revokeObjectURL(det.url);
   det.url = URL.createObjectURL(det.file); $("dImg").src = det.url; $("dImg").alt = `${c.species}, ${fmtLength(c.lengthMm, S.units)}`;
   $("dLen").textContent = `${fmtLength(c.lengthMm, S.units)} ± ${fmtPlusMinus(c.pmMm, S.units)}`;
-  $("dWhat").textContent = `${c.species} · ${fmtWhen(c.when)}`;
+  $("dWhat").textContent = `${c.species}${c.angler ? " · caught by " + c.angler : ""} · ${fmtWhen(c.when)}`;
   $("dFacts").textContent = `${c.lengthType === "fork" ? "fork length" : "total length"} · ball ${c.ball != null ? c.ball + " (" : ""}${Number(c.ballMm).toFixed(1)} mm${c.ball != null ? ")" : ""}, ${c.ballPx} px across${c.lat != null ? ` · ${c.lat.toFixed(4)}, ${c.lon.toFixed(4)}` : ""}`;
   const wxText = wxLine(c.wx), moonT = new Date(c.when).getTime(), moonText = Number.isFinite(moonT) ? moon(moonT).name.toLowerCase() : "";
   $("dWx").textContent = [wxText ? `Weather at ${c.wx.name || "your spot"}: ${wxText}${c.wx.lead > 0 ? ` (from a forecast made ${c.wx.lead} h earlier)` : ""}` : "", moonText ? `Moon: ${moonText}` : ""].filter(Boolean).join(" · ");
@@ -1606,6 +1643,8 @@ async function restoreFrom(file) {
     }
     const mb = mergeBalls(S.balls, doc.settings && doc.settings.balls);
     if (mb.changed) { S.balls = mb.balls; saveSettings(); renderBalls(); paintBallChips(); }
+    const names = doc.catches.map((r) => cleanAngler(r && r.angler)).filter(Boolean);
+    if (names.length) { S.anglers = rememberAnglers(S.anglers, [...new Set(names)].reverse()); saveSettings(); }
     const now = await store.list();
     // If everything on this phone is in that file, the file is this phone's backup too.
     let made = new Date(doc.made); if (isNaN(made) || made > new Date()) made = new Date();

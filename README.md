@@ -16,6 +16,7 @@ Live at https://acompora19.github.io/liars-ruler/
 - **Shows its range.** Every reading comes with a ± so nobody has to argue about the last half inch.
 - **Catch log.** Saves a card with the photo, measuring line, length, species, date and notes. Share the card from the phone's share sheet.
 - **Backup file.** One tap packs every catch and card into a single zip file to keep in Files or iCloud Drive. Any phone or computer can load it back in.
+- **Who caught it.** Each catch can carry a name. It prints on the card, shows in the log, and feeds a standings list: each person's fish count and biggest fish. Names already used are one tap away.
 - **Numbered balls.** Each printed ball (1 to 5) has its own measured size. Pick the ball with one tap; the app remembers the last one and saves the ball number with each catch.
 - **Tap to open (optional).** An NFC tag inside each ball can open the app with that ball already picked. The app works the same with no tags.
 
@@ -81,6 +82,10 @@ Loading only adds catches that aren't there yet. It never removes or replaces an
 The Log screen says when the last backup was made and how many catches aren't in it yet.
 
 **What the file is.** A plain zip named `liars-ruler-backup-<date>-<time>.zip`. Inside: a `cards` folder with every catch card as a normal JPEG, `backup.json` with the details of each catch, and a short read-me. The cards can be opened without the app. The file holds everything in the log, including notes and any saved locations, so treat it like the log itself.
+
+**One log for the whole group, with no accounts.** Put a name on each catch. At the end of the day or the trip, everyone makes a backup and sends the file to one person (AirDrop works with no signal). Loading each file into that one phone adds the catches it doesn't have yet, and the standings list covers everybody. That phone can then back up the combined log and send it round, so every phone ends up with the same one.
+
+**Safari and the Home Screen app are not "shared" and "personal".** They are two separate private copies on the same phone. Neither one is visible to anyone else. A log that other people can see on the website needs an online store, which this app doesn't have (see Ideas).
 
 **Moving catches out of Safari.** If some fish were logged in a Safari tab by mistake, back up there, then load that file in the Home Screen app.
 
