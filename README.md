@@ -7,7 +7,10 @@ Measure a fish from one phone photo. Set a printed ball of known size next to th
 Live at https://acompora19.github.io/liars-ruler/
 
 - **Works with no signal.** Add it to the Home Screen, open it once with signal, and it runs from the phone after that.
-- **Photos stay on the phone.** Nothing is uploaded. There are no accounts, no keys and no paid services.
+- **Photos stay on the phone.** Nothing is uploaded. There are no accounts, no keys and no paid services. The one thing that ever leaves the phone is the weather spot, and only once you pick one (see Weather below).
+- **Weather for the boat.** Wind and gusts with a plain boat call, thunderstorms, pressure and its trend, the next 24 hours and the week, plus first light, sunrise, sunset, last light and the moon. The forecast is saved on the phone, so it still shows on the lake with no signal.
+- **Weather on every catch.** Each catch keeps the temperature, wind, pressure trend, sky and moon phase for the hour it was caught.
+- **Typical weight.** For pike, walleye and bass, the catch screen shows what an average fish that long weighs.
 - **Finds the ball for you.** Tap the ball and the app locates its edge on the full-size photo, to a fraction of a pixel. You can still fit it by hand.
 - **Allows for the lens.** A ball away from the middle of a photo looks slightly stretched; the app corrects for it.
 - **Shows its range.** Every reading comes with a ± so nobody has to argue about the last half inch.
@@ -83,6 +86,44 @@ The Log screen says when the last backup was made and how many catches aren't in
 
 When loading, the app treats the file as untrusted: it checks each picture against the zip's checksum, keeps only the fields it knows, and refuses anything that isn't a Liar's Ruler backup.
 
+## Weather
+
+Open the **Weather** tab and pick where you fish: tap **Use where I am now**, type a town, or type a latitude and longitude. The app remembers the last five spots, each with its own saved forecast.
+
+**What it shows**
+
+- **Boat call.** Easy water, Choppy, Rough for a small boat, or Stay off the lake, from steady wind and gusts. A thunderstorm is always Stay off the lake.
+- **Right now.** Temperature, sky, chance of rain, pressure and whether it is rising or falling, and a few plain notes: storms on the way, when the wind builds or eases, which shore the wind is blowing onto.
+- **The next 24 hours**, one card an hour, and **the week ahead**, one line a day with the calmest stretch of daylight.
+- **Sun and moon.** First light, sunrise, sunset, last light, the low-light windows, moon phase, moonrise and moonset, and when the moon is overhead and underfoot.
+
+**With no signal.** Each update saves 10 days back and 16 days ahead on the phone. The app refreshes it whenever it is opened with signal (at most every 3 hours, or every 30 minutes while the Weather tab is open). On the lake it shows the saved forecast and says how old it is. **Update it the last time you have signal before a trip.** A forecast more than three or four days old is a rough guide, and after 16 days it runs out. Sun and moon are worked out on the phone and never run out.
+
+**What leaves the phone.** Nothing, until you pick a spot. After that the app asks [Open-Meteo](https://open-meteo.com), a free weather service with no account or key, for the forecast at that spot rounded to two decimal places (under a mile). Typing a town sends that name to Open-Meteo's place search. Photos and catches never leave the phone.
+
+**Weather on a catch.** Saving a catch copies that hour's weather from the saved forecast for the current spot. If the forecast was made before the fish was caught, the catch says so, and the next update with signal (within 10 days) replaces it with the weather as it turned out. The catch time is read from the photo's own date, so a fish photographed on the water and measured at camp keeps the time it was caught. Weather goes into backups with the catch.
+
+**How the boat call is set.** Limits are in `BOAT_LIMITS` in `weather-core.js`, as steady wind / gusts in mph: Choppy from 10 / 15, Rough from 15 / 22, Stay off the lake from 20 / 30. These are rules of thumb, not a safety rating, and the lake in front of you overrules them:
+
+- Western Australia's transport department rates [winds up to 8 knots (9 mph) as safe for a 3 m boat and over 20 knots (23 mph) as unsafe](https://transport.wa.gov.au/wind-warning-for-skippers).
+- A US Coast Guard commander [puts whitecaps at about 15 to 20 knots, with a swamping risk for small boats](https://www.yahoo.com/news/respect-weather-respect-water-coast-201914350.html).
+- Boatsetter's guide calls [0 to 12 mph fine for small boats and 13 to 24 mph the range where small boats may become unstable](https://www.boatsetter.com/boating-resources/how-much-wind-for-boating).
+
+A big open lake gets rough sooner than these numbers; a sheltered bay, later.
+
+**What is and isn't proven about fish and weather.** The app sticks to what holds up and labels the rest:
+
+- **Low light and walleye: solid.** Minnesota DNR: walleye [see and feed well in low light and usually feed in shallow water at dawn and dusk](https://dnr.state.mn.us/fish/walleye/biology.html), and stay more active by day under cloud or chop.
+- **Pressure: a sign of weather, not a switch.** Falling pressure means a front is coming, and many anglers fish hard ahead of one. Evidence that pressure itself moves fish is thin; one small fisheries experiment [found no link between feeding and either pressure or moon periods](https://magazine.outdoornebraska.gov/?p=88976). So the app shows the trend and what weather it means, and gives no "bite score".
+- **Wind onto a shore: a rule of thumb**, labelled as one.
+- **Solunar times (moon overhead and underfoot): tradition.** Shown because anglers ask for them, with a line saying they aren't proven.
+
+**How good the sun and moon math is.** Checked against the astral and ephem astronomy libraries for Wawa, Ontario (Jun 24, 2026) and Columbus, Ohio (Dec 18, 2026): sun times within 1 minute, moonrise, moonset, overhead and underfoot within 12 minutes, moon phase within 1%.
+
+**Typical weight.** `typicalWeightLb` in `ruler-core.js` uses the average length-to-weight lines for Michigan fish: log10(pounds) = a + b × log10(inches of total length), with a / b of -3.85333 / 3.14178 for northern pike, -3.53280 / 3.03606 for walleye, -3.31934 / 3.02635 for smallmouth bass and -3.43162 / 3.12735 for largemouth bass. Source: Schneider, Laarman and Gowing, [Length-Weight Relationships](https://www2.dnr.state.mi.us/Publications/PDFS/IFR/manual/SMII%20Chapter17.pdf), chapter 17 of the Manual of Fisheries Survey Methods II, Michigan DNR Fisheries Special Report 25 (2000), table 17.1. The test reproduces the chapter's own worked example (a 20 in largemouth bass, 4.34 lb). It is an average: a fat or thin fish can be well off it, it isn't printed on the card, and it is only shown for total length. No line for saugeye.
+
+**Units.** Weather is in °F, mph and inches of mercury only, for now.
+
 ## How the number is worked out
 
 - **Scale:** millimeters per pixel = ball diameter in mm ÷ ball diameter in pixels.
@@ -144,6 +185,7 @@ What's known as of Dec 16, 2026. All of it comes from user reports on the web. N
 
 - `index.html`: the whole app (screens, photo editor, catch log).
 - `ruler-core.js`: the measuring math, with no page code in it. Checked by `node tests/core.test.mjs`.
+- `weather-core.js`: the weather, sun and moon math, also with no page code. Checked by `node tests/weather.test.mjs` against a made-up forecast (`tests/mock-weather.mjs`). `npm test` runs both.
 - `sw.js` and `manifest.json`: what lets it install and open offline. **Bump `VERSION` in `sw.js` and in `index.html` on every release**, or phones keep the old copy.
 - `fonts/`: IM Fell English, Work Sans and Courier Prime (SIL Open Font License), shipped with the app so it looks right offline.
 - `hardware/`: print guide for the Bobber ball. The design scripts (`bobber.py`, `nfcball.py`) still need copying in from the 3D Print project.
@@ -163,6 +205,9 @@ What's known as of Dec 16, 2026. All of it comes from user reports on the web. N
 
 ## Not checked yet
 
+- **Weather against the real service.** The workspace the app is built in can't reach Open-Meteo, so the Weather screen has only been run against a made-up forecast in a desktop browser. The request uses the same address and measurement names as the live weather app (Mia's Almanac), with one addition, sea-level pressure; if the service refuses that, the app asks again without it. First real check: pick a spot on the phone and compare the numbers with any weather app.
+- **Weather on the iPhone:** "Use where I am now" (location permission in the Home Screen app), and the photo date being read from a real iPhone photo.
+
 - **Backup on a real iPhone.** In a desktop browser the whole round trip is tested (back up, load on a clean device, cards byte for byte the same, offline). On the phone, two steps rely on iOS and haven't been tried: the share sheet accepting a zip file, and the file picker offering it back.
 
 - The tape-measure test on a real phone (table above).
@@ -176,4 +221,5 @@ What's known as of Dec 16, 2026. All of it comes from user reports on the web. N
 - A correction for a ball sitting lower than the fish, if the tape tests show it matters.
 - A shared online log for the group (the recipe app's free Firebase setup would do it). Not built: it needs signal to sync and stores the cards online. The backup file covers moving and protecting the log without either.
 - A shared leaderboard for the group.
-- A weight estimate from length, once species formulas are researched and cited.
+- Weather in °C and km/h when the app is set to centimeters.
+- A "ball in front of the fish by N in" adjuster.

@@ -1,5 +1,6 @@
 // Liar's Ruler core: the measuring math. No page, no storage, so `node tests/core.test.mjs` can check it.
 // All positions are in pixels of the working photo (the photo after its one-time downscale).
+import { cleanWx } from "./weather-core.js";
 
 export const MM_PER_IN = 25.4;
 export const DEFAULT_BALL_MM = 50;
@@ -681,7 +682,7 @@ export function cleanCatch(o) {
   const lengthMm = num(o.lengthMm), ballMm = cleanBallMm(o.ballMm), when = text(o.when, 16), species = text(o.species, 60).trim();
   if (lengthMm == null || lengthMm <= 0 || lengthMm > 10000 || ballMm == null || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(when) || !species) return null;
   const lat = num(o.lat), lon = num(o.lon), spot = lat != null && lon != null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
-  return {
+  const out = {
     when, species, notes: text(o.notes, 2000), lengthMm, pmMm: Math.max(0, num(o.pmMm) ?? 0),
     lengthType: o.lengthType === "fork" ? "fork" : "total", units: o.units === "cm" ? "cm" : "in",
     ball: cleanBallNumber(o.ball), ballMm, ballPx: Math.max(0, Math.round(num(o.ballPx) ?? 0)), fit: o.fit === "auto" ? "auto" : "hand",
@@ -689,6 +690,9 @@ export function cleanCatch(o) {
     thumb: typeof o.thumb === "string" && o.thumb.length < 400000 && THUMB_OK.test(o.thumb) ? o.thumb : "",
     lat: spot ? lat : null, lon: spot ? lon : null,
   };
+  const wx = cleanWx(o.wx);
+  if (wx) out.wx = wx;
+  return out;
 }
 /** Does this start like a JPEG picture? */
 export const looksJpeg = (b) => b.length > 3 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF;
@@ -717,4 +721,65 @@ export function backupName(d = new Date()) {
 /** A readable, unique name for a catch's card picture inside the backup. */
 export function backupCardName(i, c) {
   return `cards/${String(i + 1).padStart(3, "0")}-${String(c.when).slice(0, 10)}-${cardName(c.species, c.lengthMm, c.units).replace(/^liars-ruler-/, "")}.jpg`;
+}
+
+/* ---------- when the photo was taken, and what a fish that long usually weighs ---------- */
+
+/**
+ * The date and time the camera wrote into a photo (EXIF "date taken", else the file's own date stamp), as "YYYY-MM-DDTHH:MM"
+ * in the camera's local time. Works on JPEG and iPhone HEIC by finding the camera's info block wherever it sits in the first
+ * part of the file. Returns null when the photo doesn't carry one (screenshots, many forwarded photos).
+ */
+export function takenFromPhoto(buf) {
+  try {
+    const v = new DataView(buf instanceof ArrayBuffer ? buf : buf.buffer, buf.byteOffset || 0, buf.byteLength), n = v.byteLength;
+    for (let t = 0; t + 16 < n; t++) {
+      const a = v.getUint8(t);
+      if (a !== 0x49 && a !== 0x4D) continue;
+      const le = a === 0x49;
+      if (v.getUint8(t + 1) !== a || v.getUint16(t + 2, le) !== 42 || v.getUint32(t + 4, le) !== 8) continue;
+      const u16 = (p) => v.getUint16(p, le), u32 = (p) => v.getUint32(p, le);
+      const find = (ifd, tag) => {
+        if (ifd + 2 > n) return null;
+        const c = u16(ifd);
+        if (c > 200) return null;
+        for (let i = 0; i < c; i++) { const e = ifd + 2 + i * 12; if (e + 12 > n) return null; if (u16(e) === tag) return e; }
+        return null;
+      };
+      const stamp = (e) => {
+        if (e == null || u16(e + 2) !== 2 || u32(e + 4) < 19) return null;
+        const p = t + u32(e + 8);
+        if (p + 19 > n) return null;
+        let s = ""; for (let i = 0; i < 19; i++) s += String.fromCharCode(v.getUint8(p + i));
+        const m = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):\d{2}$/.exec(s);
+        if (!m) return null;
+        const [y, mo, d, h, mi] = m.slice(1).map(Number);
+        if (y < 2000 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return null;
+        return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
+      };
+      const ptr = find(t + 8, 0x8769);
+      const got = (ptr != null ? stamp(find(t + u32(ptr + 8), 0x9003)) : null) || stamp(find(t + 8, 0x0132));
+      if (got) return got;
+    }
+  } catch {}
+  return null;
+}
+
+// Average length-to-weight lines for Michigan fish: log10(pounds) = a + b * log10(inches of total length).
+// Schneider, Laarman and Gowing, "Length-Weight Relationships", chapter 17 of the Manual of Fisheries Survey Methods II,
+// Michigan Department of Natural Resources, Fisheries Special Report 25 (2000), table 17.1.
+const WEIGHT_LINES = { "Northern pike": [-3.85333, 3.14178], "Walleye": [-3.53280, 3.03606], "Smallmouth bass": [-3.31934, 3.02635], "Largemouth bass": [-3.43162, 3.12735] };
+/**
+ * What an average fish of this species and total length weighs, in pounds. A fat or thin fish can be well off it.
+ * Returns null for a species with no line, a fork length, or a length outside 6 to 60 inches.
+ */
+export function typicalWeightLb(species, lengthMm, lengthType = "total") {
+  const k = WEIGHT_LINES[species], inches = lengthMm / MM_PER_IN;
+  if (!k || lengthType !== "total" || !(inches >= 6 && inches <= 60)) return null;
+  return 10 ** (k[0] + k[1] * Math.log10(inches));
+}
+/** A weight for show: pounds (one decimal under 10 lb), or kilograms when the app is set to centimeters. */
+export function fmtWeight(lb, units = "in") {
+  if (units === "cm") return `${(lb * 0.45359237).toFixed(1)} kg`;
+  return lb < 10 ? `${lb.toFixed(1)} lb` : `${Math.round(lb)} lb`;
 }

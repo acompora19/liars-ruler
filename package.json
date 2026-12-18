@@ -1,6 +1,6 @@
 {
   "private": true,
   "type": "module",
-  "description": "Lets tests import ruler-core.js",
-  "scripts": { "test": "node tests/core.test.mjs" }
+  "description": "Lets tests import ruler-core.js and weather-core.js",
+  "scripts": { "test": "node tests/core.test.mjs && node tests/weather.test.mjs" }
 }

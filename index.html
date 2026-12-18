@@ -51,6 +51,39 @@ p{margin:0}
 .label{font-family:var(--font-label);font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
 .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}
 
+/* weather */
+.boat{display:grid;gap:2px;border:2px solid var(--ink);border-radius:4px;padding:12px 14px 12px 20px;box-shadow:inset 8px 0 0 var(--ok)}
+.boat strong{font-size:1.55rem;line-height:1.15}
+.boat.l1{box-shadow:inset 8px 0 0 var(--yellow)}
+.boat.l2{box-shadow:inset 8px 0 0 var(--red)}
+.boat.l3{background:#A3281A;color:#fff;border-color:#A3281A;box-shadow:none}
+.wxnotes{margin:0;padding-left:1.1em;display:grid;gap:6px}
+.stale{color:var(--red);font-weight:600}
+.hours{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+.hr{flex:0 0 70px;display:grid;gap:1px;justify-items:center;text-align:center;border:1px solid var(--rule);border-top:6px solid var(--ok);border-radius:4px;padding:8px 2px;font-size:.84rem;scroll-snap-align:start;font-variant-numeric:tabular-nums}
+.hr.l1{border-top-color:var(--yellow)}
+.hr.l2{border-top-color:var(--red)}
+.hr.l3{background:#A3281A;color:#fff;border-color:#A3281A}
+.hr .tm{font-family:var(--font-label);font-size:.74rem;text-transform:uppercase;color:var(--muted)}
+.hr .w{font-weight:600;font-size:1.1rem;line-height:1.2}
+.hr .arr{display:inline-block;line-height:1}
+.hr .sm{font-size:.76rem;color:var(--muted);line-height:1.25}
+.hr.l3 .tm,.hr.l3 .sm{color:#fff}
+.day{display:grid;gap:2px;padding:11px 0;border-top:1px solid var(--rule)}
+.day:first-child{border-top:0;padding-top:0}
+.day .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.day .dn{font-weight:600}
+.chip{font-family:var(--font-label);font-weight:700;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--ink);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.chip.l0{border-color:var(--ok);color:var(--ok)}
+.chip.l1{background:var(--yellow);color:var(--on-yellow);border-color:#191813}
+.chip.l2{border-color:var(--red);color:var(--red)}
+.chip.l3{background:#A3281A;color:#fff;border-color:#A3281A}
+.pairs{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.pair{display:grid}
+.pair b{font-size:1.25rem;font-weight:600;font-variant-numeric:tabular-nums}
+.spotlist{display:grid;gap:8px}
+.spotlist .btn{justify-content:flex-start;text-align:left;width:100%}
+
 /* buttons: big enough for wet thumbs */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:2px solid var(--ink);background:var(--ink);color:var(--paper);border-radius:4px;padding:10px 16px;font-weight:600;min-height:52px;text-align:center;line-height:1.2}
 .btn.quiet{background:transparent;color:var(--ink)}
@@ -136,7 +169,7 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 
 /* bottom nav */
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:100;display:flex;background:var(--paper);border-top:2px solid var(--ink);padding-bottom:env(safe-area-inset-bottom,0px)}
-.nav button{flex:1;border:0;background:transparent;padding:16px 2px 14px;font-family:var(--font-label);font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;font-weight:700;min-height:56px}
+.nav button{flex:1;min-width:0;border:0;background:transparent;padding:16px 1px 14px;font-family:var(--font-label);font-size:.7rem;letter-spacing:.03em;text-transform:uppercase;font-weight:700;min-height:56px}
 .nav button+button{border-left:1px solid var(--rule)}
 .nav button[aria-current="page"]{background:var(--ink);color:var(--paper)}
 
@@ -228,6 +261,54 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
     </div>
   </section>
 
+  <section class="view" id="v-weather" hidden>
+    <div class="plate">
+      <span class="label">Weather</span>
+      <h2 id="wxName">Pick your water</h2>
+      <p class="hint" id="wxIntro">Wind, storms, pressure, sun and moon for where you fish. The forecast is saved on the phone, so it still shows on the lake with no signal.</p>
+      <p class="facts" id="wxAge" hidden></p>
+      <div class="row" id="wxActs" hidden><button class="btn" id="wxRefresh" type="button">Update now</button><button class="btn quiet" id="wxChange" type="button">Change spot</button></div>
+      <div id="wxPick" hidden style="display:grid;gap:12px">
+        <button class="btn go big" id="wxHere" type="button">Use where I am now</button>
+        <div class="field"><span>Or type a town, or a latitude and longitude</span>
+          <div class="inline"><input id="wxQ" type="text" autocomplete="off" autocapitalize="words" enterkeyhint="search" aria-label="Place to look up"><button class="btn" id="wxFind" type="button">Find</button></div></div>
+        <div class="spotlist" id="wxFound"></div>
+        <div class="spotlist" id="wxSaved"></div>
+        <button class="btn quiet" id="wxPickCancel" type="button" hidden>Keep the spot I have</button>
+        <p class="hint">Getting weather sends the spot, rounded to about a mile, to Open-Meteo, a free weather service. Nothing else leaves the phone: no photos and no catches.</p>
+      </div>
+    </div>
+    <div class="plate" id="wxNowPlate" hidden>
+      <span class="label" id="wxNowLabel">Right now</span>
+      <div class="boat" id="wxBoat"><strong id="wxBoatWord"></strong><span id="wxBoatWind"></span></div>
+      <p id="wxSky"></p>
+      <p id="wxPres"></p>
+      <ul class="wxnotes" id="wxNotes"></ul>
+      <p class="hint">The boat call is a rule of thumb for a small open boat, from wind and gusts alone. Big open water gets rough sooner. You're the one looking at the lake.</p>
+    </div>
+    <div class="plate" id="wxHoursPlate" hidden>
+      <span class="label">Hour by hour</span>
+      <h2>The next 24 hours</h2>
+      <div class="hours" id="wxHours" tabindex="0" aria-label="Hourly forecast, scrolls sideways"></div>
+      <p class="hint">Each card: sky, temperature, wind with an arrow showing where it's blowing to, gusts, chance of rain.</p>
+    </div>
+    <div class="plate" id="wxDaysPlate" hidden>
+      <span class="label">Days ahead</span>
+      <h2>The week on the water</h2>
+      <div id="wxDays"></div>
+      <p class="hint">Wind and storms count daylight hours only. Past three or four days a forecast is a rough guide.</p>
+    </div>
+    <div class="plate" id="wxSunPlate" hidden>
+      <span class="label">Sun and moon</span>
+      <h2 id="wxSunTitle">Today's light</h2>
+      <div class="pairs" id="wxSun"></div>
+      <p id="wxLow"></p>
+      <p id="wxMoon"></p>
+      <p id="wxTomorrow" class="facts"></p>
+      <p class="hint">Sun and moon are worked out on the phone, so they're right with no signal. Old solunar tables call the hour around moon overhead and underfoot the best of the day. That's tradition, not something that has been proven.</p>
+    </div>
+  </section>
+
   <section class="view" id="v-tips" hidden>
     <div class="plate">
       <span class="label">Photo tips</span>
@@ -296,6 +377,7 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <nav class="nav" aria-label="Sections">
   <button type="button" data-view="measure">Measure</button>
   <button type="button" data-view="log">Log</button>
+  <button type="button" data-view="weather">Weather</button>
   <button type="button" data-view="tips">Tips</button>
   <button type="button" data-view="settings">Settings</button>
 </nav>
@@ -337,7 +419,7 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
     <h2>Catch card</h2>
     <img class="cardimg" id="cardPrev" alt="Your catch card: the photo with the measuring line and the length underneath.">
     <label class="field"><span>Species</span><select id="fSpecies"></select></label>
-    <label class="field"><span>When</span><input id="fWhen" type="datetime-local"></label>
+    <label class="field"><span>When</span><input id="fWhen" type="datetime-local"><span class="hint" id="fWhenNote" hidden>Filled in from the photo, so a fish measured later keeps the time it was caught.</span></label>
     <label class="field"><span>Notes</span><textarea id="fNotes" placeholder="Lure, depth, who netted it"></textarea></label>
     <button class="btn go big" id="saveBtn" type="button">Save to log</button>
     <button class="btn quiet big" id="saveBack" type="button">Back to the photo</button>
@@ -347,7 +429,7 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <div class="sheet" id="detail" hidden>
   <div class="wrap">
     <img class="cardimg" id="dImg" alt="">
-    <div class="meta"><span class="big" id="dLen"></span><span id="dWhat"></span><span class="facts" id="dFacts"></span><p id="dNotes"></p></div>
+    <div class="meta"><span class="big" id="dLen"></span><span id="dWhat"></span><span class="facts" id="dFacts"></span><span class="facts" id="dWx"></span><p id="dNotes"></p><p class="hint" id="dWeight"></p></div>
     <button class="btn go big" id="dShare" type="button">Share the card</button>
     <button class="btn quiet big" id="dClose" type="button">Done</button>
     <button class="btn danger" id="dDelete" type="button">Delete this catch</button>
@@ -380,20 +462,22 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <div id="toast" role="status" hidden></div>
 
 <script type="module">
-import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, fitCircle, fitErrFor, fmtLength, cameraDistanceMm, focal35FromPhoto, focalPx, lensFactor, locateBall, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize, zipStore, zipList, zipRaw, zipIntact, catchKey, cleanCatch, looksJpeg, mergeBalls, backupName, backupCardName } from "./ruler-core.js";
+import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, fitCircle, fitErrFor, fmtLength, cameraDistanceMm, focal35FromPhoto, focalPx, lensFactor, locateBall, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize, zipStore, zipList, zipRaw, zipIntact, catchKey, cleanCatch, looksJpeg, mergeBalls, backupName, backupCardName, takenFromPhoto, typicalWeightLb, fmtWeight } from "./ruler-core.js";
+import { MIN, HOUR, DAY, lightTimes, moon, moonDay, compass16, windOnto, spotKey, forecastUrl, geocodeUrl, cleanSpot, placeToSpot, parseLatLon, packForecast, validPack, hourIndex, hourAt, packEnd, trendWord, trendMeans, isStorm, skyWord, boatLevel, BOAT_WORDS, dayRows, conditionsAt, wxLine } from "./weather-core.js";
 
-const VERSION = "lr-v10"; // keep in step with sw.js
+const VERSION = "lr-v11"; // keep in step with sw.js
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /* ---------- settings (kept on this phone) ---------- */
-const DEFAULTS = { balls: null, ball: 1, units: "in", lengthType: "total", location: false, tipsSeen: false };
+const DEFAULTS = { balls: null, ball: 1, units: "in", lengthType: "total", location: false, tipsSeen: false, spot: null, spots: [] };
 function loadSettings() { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("lr.settings") || "{}") }; } catch { return { ...DEFAULTS }; } }
 const S = loadSettings();
 // Balls are numbered like the ones engraved on top (1 to 5). Each has its own measured size; the app remembers the last one used.
 S.balls = cleanBalls(S.balls, S.ballMm); delete S.ballMm;
 if (!S.balls.some((b) => b.n === S.ball)) S.ball = S.balls[0].n;
 const curBall = () => S.balls.find((b) => b.n === S.ball) || S.balls[0];
+S.spots = (Array.isArray(S.spots) ? S.spots : []).map(cleanSpot).filter(Boolean).slice(0, 5); S.spot = cleanSpot(S.spot);
 function saveSettings() { try { localStorage.setItem("lr.settings", JSON.stringify(S)); } catch {} }
 const typeWord = () => (S.lengthType === "fork" ? "fork length" : "total length");
 
@@ -424,6 +508,7 @@ const store = (() => {
     list: () => run(["catches"], "readonly", (t) => { const rq = t.objectStore("catches").getAll(); return () => rq.result; }),
     get: (id) => run(["catches", "cards"], "readonly", (t) => { const a = t.objectStore("catches").get(id), b = t.objectStore("cards").get(id); return () => (a.result ? { meta: a.result, card: b.result } : null); }),
     remove: (id) => run(["catches", "cards"], "readwrite", (t) => { t.objectStore("catches").delete(id); t.objectStore("cards").delete(id); }),
+    put: (meta) => run(["catches"], "readwrite", (t) => { t.objectStore("catches").put(meta); }),
   };
 })();
 
@@ -442,12 +527,13 @@ function seg(el, value, onPick) {
 }
 
 /* ---------- views ---------- */
-const VIEWS = ["measure", "log", "tips", "settings"];
+const VIEWS = ["measure", "log", "weather", "tips", "settings"];
 function show(view) {
   for (const v of VIEWS) $("v-" + v).hidden = v !== view;
   document.querySelectorAll(".nav button").forEach((b) => { if (b.dataset.view === view) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   if (view === "log" || view === "measure") renderLog();
   if (view === "settings") paintOffline();
+  if (view === "weather") { wx.picking = false; renderWeather(); if (S.spot) { const c = wxLoad(spotKey(S.spot)); if (!c || Date.now() - c.fetched > 30 * MIN) refreshWeather(true); } }
   window.scrollTo(0, 0);
 }
 document.querySelector(".nav").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.view); });
@@ -598,14 +684,14 @@ for (const id of ["fileCam", "filePick"]) $(id).addEventListener("change", async
 async function loadPhoto(file) {
   const url = URL.createObjectURL(file);
   try {
-    let f35 = null;
-    try { f35 = focal35FromPhoto(await file.slice(0, 786432).arrayBuffer()); } catch {}
+    let f35 = null, taken = null;
+    try { const head = await file.slice(0, 786432).arrayBuffer(); f35 = focal35FromPhoto(head); taken = takenFromPhoto(head); } catch {}
     const img = new Image(); img.decoding = "async";
     await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error("decode")); img.src = url; });
     const { w, h } = workSize(img.naturalWidth, img.naturalHeight);
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, w, h);
-    return { canvas: c, src: img, url, f35, kind: (file.type || "unknown type").replace("image/", "") };
+    return { canvas: c, src: img, url, f35, taken, kind: (file.type || "unknown type").replace("image/", "") };
   } catch (err) { URL.revokeObjectURL(url); throw err; }
 }
 
@@ -679,7 +765,7 @@ function snapBall(tap, guess) {
 
 function openEditor(photo) {
   const img = photo.canvas;
-  Object.assign(ed, { open: true, img, src: photo.src, url: photo.url, k: photo.src.naturalWidth / img.width, f35: photo.f35, kind: photo.kind,
+  Object.assign(ed, { open: true, img, src: photo.src, url: photo.url, k: photo.src.naturalWidth / img.width, f35: photo.f35, taken: photo.taken || null, kind: photo.kind,
     stage: "ball", located: false, auto: null, manual: false, mode: "drag", circle: null, edge: [], fit: null, pts: [], order: [], gesture: null, loupe: null });
   ed.pointers.clear(); setLens();
   $("editor").hidden = false; document.body.classList.add("locked"); $("toast").hidden = true;
@@ -1017,7 +1103,8 @@ async function paintCardPreview() {
 for (const s of SPECIES) { const o = document.createElement("option"); o.textContent = s; $("fSpecies").append(o); }
 $("toSave").addEventListener("click", async () => {
   if (!currentMeasure()) return;
-  $("fWhen").value = nowLocal(); $("fNotes").value = "";
+  const fromPhoto = !!ed.taken && ed.taken <= nowLocal();
+  $("fWhen").value = fromPhoto ? ed.taken : nowLocal(); $("fNotes").value = ""; $("fWhenNote").hidden = !fromPhoto;
   try { const last = localStorage.getItem("lr.species"); if (last && SPECIES.includes(last)) $("fSpecies").value = last; } catch {}
   $("st1").classList.remove("on"); $("st2").classList.remove("on"); $("st3").classList.add("on");
   if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch {} }
@@ -1042,6 +1129,7 @@ $("saveBtn").addEventListener("click", async () => {
     const blob = await new Promise((r) => card.toBlob(r, "image/jpeg", 0.9));
     const buf = await blob.arrayBuffer(), spot = await whereAmI();
     const meta = { when, species, notes: $("fNotes").value.trim(), lengthMm: m.mm, pmMm: m.pmMm, lengthType: S.lengthType, units: S.units, ball: curBall().n, ballMm: curBall().mm, ballPx: Math.round(m.ballPx), fit: currentCircle().auto ? "auto" : "hand", f35: ed.f35, thumb: thumbOf(card, photoH), lat: spot ? spot.lat : null, lon: spot ? spot.lon : null };
+    const stamp = wxStamp(when); if (stamp) meta.wx = stamp;
     const id = await store.add(meta, { buf, type: "image/jpeg" });
     try { localStorage.setItem("lr.species", species); } catch {}
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -1087,6 +1175,10 @@ async function openDetail(id) {
   $("dLen").textContent = `${fmtLength(c.lengthMm, S.units)} ± ${fmtPlusMinus(c.pmMm, S.units)}`;
   $("dWhat").textContent = `${c.species} · ${fmtWhen(c.when)}`;
   $("dFacts").textContent = `${c.lengthType === "fork" ? "fork length" : "total length"} · ball ${c.ball != null ? c.ball + " (" : ""}${Number(c.ballMm).toFixed(1)} mm${c.ball != null ? ")" : ""}, ${c.ballPx} px across${c.lat != null ? ` · ${c.lat.toFixed(4)}, ${c.lon.toFixed(4)}` : ""}`;
+  const wxText = wxLine(c.wx), moonT = new Date(c.when).getTime(), moonText = Number.isFinite(moonT) ? moon(moonT).name.toLowerCase() : "";
+  $("dWx").textContent = [wxText ? `Weather at ${c.wx.name || "your spot"}: ${wxText}${c.wx.lead > 0 ? ` (from a forecast made ${c.wx.lead} h earlier)` : ""}` : "", moonText ? `Moon: ${moonText}` : ""].filter(Boolean).join(" · ");
+  const lb = typicalWeightLb(c.species, c.lengthMm, c.lengthType);
+  $("dWeight").textContent = lb ? `An average ${c.species.toLowerCase()} this long weighs about ${fmtWeight(lb, S.units)}. A fat or thin fish can be well off that.` : "";
   $("dNotes").textContent = c.notes || "";
   $("detail").hidden = false; $("detail").scrollTop = 0; document.body.classList.add("locked");
 }
@@ -1103,6 +1195,195 @@ $("dDelete").addEventListener("click", async () => {
   try { await store.remove(det.id); toast("Deleted."); } catch { toast("Couldn't delete that."); }
   closeDetail();
 });
+
+/* ---------- weather: a saved forecast for one spot, plus sun and moon worked out on the phone ---------- */
+const wx = { busy: false, picking: false, found: null, finding: false };
+function wxLoad(key) { try { const c = JSON.parse(localStorage.getItem("lr.wx." + key) || "null"); return c && validPack(c.pack) && Number.isFinite(c.fetched) ? c : null; } catch { return null; } }
+function wxSave(key, pack, fetched) { try { localStorage.setItem("lr.wx." + key, JSON.stringify({ pack, fetched })); return true; } catch { return false; } }
+function wxPrune() {
+  const keep = new Set(S.spots.map(spotKey));
+  try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith("lr.wx.") && !keep.has(k.slice(6))) localStorage.removeItem(k); } } catch {}
+}
+// The clock at the spot, which may not be the phone's own: seconds ahead of UTC.
+function zoneOff(t, spot, pack) {
+  const tz = (spot && spot.tz) || (pack && pack.tz) || "";
+  if (tz) {
+    try {
+      const p = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" }).formatToParts(new Date(t));
+      const g = (k) => Number(p.find((x) => x.type === k).value);
+      return (Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second")) - Math.floor(t / 1000) * 1000) / 1000;
+    } catch {}
+  }
+  return pack ? pack.off : -new Date(t).getTimezoneOffset() * 60;
+}
+const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const atSpot = (t, off) => new Date(t + off * 1000);
+function clock(t, off) { if (t == null) return "none"; const d = atSpot(Math.round(t / MIN) * MIN, off); let h = d.getUTCHours(); const ap = h < 12 ? "AM" : "PM"; h = h % 12 || 12; return `${h}:${String(d.getUTCMinutes()).padStart(2, "0")} ${ap}`; }
+function hourName(t, off) { const d = atSpot(t, off); let h = d.getUTCHours(); const ap = h < 12 ? "AM" : "PM"; h = h % 12 || 12; return `${h} ${ap}`; }
+function dayName(t, off) { const d = atSpot(t, off); return `${WD[d.getUTCDay()]} ${MO[d.getUTCMonth()]} ${d.getUTCDate()}`; }
+const midnightAt = (t, off) => Math.floor((t + off * 1000) / DAY) * DAY - off * 1000;
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+const windText = (h) => (h.wind == null ? "" : h.wind < 1 ? "Calm" : `Wind ${h.dir != null ? compass16(h.dir) + " " : ""}${h.wind} mph${h.gust != null && h.gust >= h.wind + 3 ? `, gusts ${h.gust}` : ""}`);
+
+function spotButtons(box, spots, title) {
+  box.innerHTML = "";
+  if (!spots.length) return;
+  box.append(el("span", "label", title));
+  for (const sp of spots) { const b = el("button", "btn quiet", sp.name); b.type = "button"; b.addEventListener("click", () => setSpot(sp)); box.append(b); }
+}
+function setSpot(sp) {
+  const spot = cleanSpot(sp); if (!spot) return;
+  const key = spotKey(spot), old = S.spots.find((o) => spotKey(o) === key);
+  if (old && !spot.tz) spot.tz = old.tz;
+  S.spot = spot; S.spots = [spot, ...S.spots.filter((o) => spotKey(o) !== key)].slice(0, 5);
+  saveSettings(); wxPrune();
+  wx.picking = false; wx.found = null; $("wxQ").value = "";
+  renderWeather(); refreshWeather(false);
+}
+function renderWeather() {
+  const spot = S.spot, picking = wx.picking || !spot, now = Date.now();
+  const cache = spot ? wxLoad(spotKey(spot)) : null, pack = cache ? cache.pack : null, off = zoneOff(now, spot, pack);
+  $("wxName").textContent = picking ? (spot ? "Change your spot" : "Pick your water") : spot.name;
+  $("wxIntro").hidden = !picking; $("wxPick").hidden = !picking; $("wxActs").hidden = picking; $("wxPickCancel").hidden = !spot;
+  $("wxRefresh").disabled = wx.busy; $("wxRefresh").textContent = wx.busy ? "Updating…" : "Update now";
+  $("wxFind").disabled = wx.finding; $("wxFind").textContent = wx.finding ? "Looking…" : "Find";
+  if (picking) {
+    spotButtons($("wxSaved"), S.spots.filter((o) => !spot || spotKey(o) !== spotKey(spot)), "Spots you've used");
+    const f = $("wxFound"); f.innerHTML = "";
+    if (wx.found && !wx.found.length) f.append(el("p", "hint", "Nothing by that name. Try the nearest town."));
+    else if (wx.found) spotButtons(f, wx.found, "Did you mean");
+  }
+  const show = !picking && !!spot, i = pack ? hourIndex(pack, now) : -1, live = show && i >= 0;
+  // how old the forecast is
+  const age = $("wxAge"); age.hidden = !show; age.className = "facts";
+  if (show) {
+    if (!pack) age.textContent = wx.busy ? "Getting the forecast…" : navigator.onLine === false ? "No forecast saved for this spot yet, and no signal to get one. Sun and moon below still work." : "No forecast saved for this spot yet. Tap Update now.";
+    else {
+      const old = now - cache.fetched, when = `${dayName(cache.fetched, off)}, ${clock(cache.fetched, off)}`, days = Math.floor(old / DAY);
+      if (i < 0) { age.textContent = `The saved forecast (from ${when}) has run out. Update when you have signal. Sun and moon below still work.`; age.className = "facts stale"; }
+      else if (old < 90 * MIN) age.textContent = `Forecast updated ${clock(cache.fetched, off)}.`;
+      else { age.textContent = `Saved forecast from ${when}${days >= 1 ? ` (${days} day${days === 1 ? "" : "s"} old)` : ""}. It's the newest the phone has.`; if (days >= 2) age.className = "facts stale"; }
+    }
+  }
+  $("wxNowPlate").hidden = !live; $("wxHoursPlate").hidden = !live; $("wxDaysPlate").hidden = !live; $("wxSunPlate").hidden = !show;
+  if (live) {
+    const h = hourAt(pack, i), lv = boatLevel(h);
+    $("wxNowLabel").textContent = now - cache.fetched < 90 * MIN ? `Right now · ${hourName(h.t, off)}` : `Forecast for now · ${hourName(h.t, off)}`;
+    $("wxBoat").className = "boat l" + lv; $("wxBoatWord").textContent = BOAT_WORDS[lv]; $("wxBoatWind").textContent = windText(h) + (isStorm(h.code) ? " · thunderstorm" : "");
+    $("wxSky").textContent = [`${h.temp}°F${h.feels != null && Math.abs(h.feels - h.temp) >= 3 ? `, feels ${h.feels}` : ""}`, skyWord(h.code, h.cloud), h.pop != null ? `${h.pop}% chance of rain` : "", h.uv >= 6 ? `UV ${h.uv}, strong sun` : ""].filter(Boolean).join(" · ");
+    $("wxPres").textContent = h.pres != null ? `Pressure ${h.pres.toFixed(2)} in${pack.sea ? "" : " (not corrected to sea level)"}${h.d3 != null ? `, ${trendWord(h.d3)}. ${trendMeans(h.d3)}` : "."}` : "";
+    // notes: storms first, then what the wind does next, then where it's pushing
+    const notes = $("wxNotes"); notes.innerHTML = "";
+    const ahead = []; for (let k = i; k < Math.min(pack.n, i + 24); k++) { const x = hourAt(pack, k); if (x.temp != null) ahead.push(x); }
+    const st = ahead.filter((x) => isStorm(x.code));
+    if (st.length) {
+      const a = st[0].t; let b = a + HOUR; for (const x of st) if (x.t === b) b += HOUR;
+      const today = midnightAt(a, off) === midnightAt(now, off);
+      notes.append(el("li", "", a <= now ? `Thunderstorms now, through about ${hourName(b, off)}. Get off the water.` : `Thunderstorms in the forecast from about ${hourName(a, off)} to ${hourName(b, off)}${today ? "" : " tomorrow"}. Be off the water well before.`));
+    }
+    // what the wind does over the next 12 hours, leaving the storm itself to the line above
+    const next12 = ahead.slice(1, 13), cut = next12.findIndex((x) => isStorm(x.code)), fair = cut < 0 ? next12 : next12.slice(0, cut);
+    const worse = fair.find((x) => boatLevel(x) > lv), calmer = lv > 0 ? fair.find((x) => boatLevel(x) === 0) : null;
+    if (worse) { const peak = fair.reduce((m, x) => ((x.gust ?? 0) > (m.gust ?? 0) ? x : m), worse); notes.append(el("li", "", peak.t === worse.t ? `Wind picks up from about ${hourName(worse.t, off)}: ${peak.wind} mph with gusts of ${peak.gust}.` : `Wind builds from about ${hourName(worse.t, off)}, reaching ${peak.wind} mph with gusts of ${peak.gust} by ${hourName(peak.t, off)}.`)); }
+    else if (calmer) notes.append(el("li", "", `It eases by about ${hourName(calmer.t, off)}.`));
+    if (h.wind >= 6 && h.dir != null) notes.append(el("li", "", `The wind is blowing onto the ${windOnto(h.dir)} shore. Anglers' rule of thumb: bait gets pushed there and the fish follow.`));
+    if (h.d3 != null && h.d3 <= -0.02) notes.append(el("li", "", "Many anglers find the bite picks up ahead of a front and goes quiet for a day after. Studies haven't shown pressure itself moves fish; it's the weather that comes with it."));
+    notes.hidden = !notes.children.length;
+    // hour cards
+    const strip = $("wxHours"); strip.innerHTML = "";
+    for (const x of ahead) {
+      const c = el("div", "hr l" + boatLevel(x));
+      c.append(el("span", "tm", x.t === h.t ? "Now" : hourName(x.t, off)), el("span", "sm", skyWord(x.code, x.cloud) || " "), el("span", "", `${x.temp}°`));
+      const w = el("span", "w"); if (x.dir != null && x.wind >= 1) { const ar = el("span", "arr", "↓"); ar.style.transform = `rotate(${x.dir}deg)`; ar.setAttribute("aria-hidden", "true"); w.append(ar, " "); } w.append(String(x.wind ?? "")); c.append(w);
+      c.append(el("span", "sm", x.gust != null ? `gusts ${x.gust}` : ""), el("span", "sm", x.pop != null ? `${x.pop}% rain` : ""));
+      c.setAttribute("aria-label", `${hourName(x.t, off)}: ${BOAT_WORDS[boatLevel(x)]}. ${skyWord(x.code, x.cloud)}, ${x.temp} degrees, ${windText(x)}, ${x.pop ?? 0} percent chance of rain.`);
+      strip.append(c);
+    }
+    // days
+    const days = $("wxDays"); days.innerHTML = "";
+    for (const r of dayRows(pack, spot.lat, spot.lon, now, 7)) {
+      const row = el("div", "day"), top = el("div", "top");
+      top.append(el("span", "dn", r.mid === midnightAt(now, off) ? "Today" : dayName(r.mid + 12 * HOUR, off)), el("span", "chip l" + r.level, ["Easy", "Choppy", "Rough", "Stay in"][r.level]));
+      row.append(top, el("span", "", `${r.hi}° / ${r.lo}° · wind to ${r.wind} mph, gusts ${r.gust} · rain ${r.pop}%`));
+      const extra = [];
+      if (r.storms.length) extra.push(`Thunderstorms around ${hourName(r.storms[0], off)}`);
+      if (r.allCalm) extra.push("Easy water all day"); else if (r.calm) extra.push(`Calmest ${hourName(r.calm.from, off)} to ${hourName(r.calm.to, off)}`); else extra.push("No calm stretch in daylight");
+      row.append(el("span", "hint", extra.join(" · ")));
+      days.append(row);
+    }
+  }
+  if (show) {
+    const mid = midnightAt(now, off), L = lightTimes(mid, spot.lat, spot.lon), T = lightTimes(mid + DAY, spot.lat, spot.lon), M = moonDay(mid, spot.lat, spot.lon), ph = moon(now);
+    $("wxSunTitle").textContent = `Today's light, ${dayName(now, off)}`;
+    const box = $("wxSun"); box.innerHTML = "";
+    for (const [k, v] of [["First light", L.first], ["Sunrise", L.rise], ["Sunset", L.set], ["Last light", L.last]]) { const p = el("div", "pair"); p.append(el("span", "label", k), el("b", "", clock(v, off))); box.append(p); }
+    $("wxLow").textContent = L.first != null && L.rise != null && L.set != null && L.last != null ? `Low light, when walleye feed best: ${clock(L.first, off)} to ${clock(L.rise, off)}, and ${clock(L.set, off)} to ${clock(L.last, off)}.` : "This far north there's no real dark today.";
+    const bits = [`${ph.name}, ${Math.round(ph.illum * 100)}% lit.`];
+    if (M.rise != null) bits.push(`Rises ${clock(M.rise, off)}.`); if (M.set != null) bits.push(`Sets ${clock(M.set, off)}.`);
+    if (M.overhead != null) bits.push(`Overhead ${clock(M.overhead, off)}.`); if (M.underfoot != null) bits.push(`Underfoot ${clock(M.underfoot, off)}.`);
+    $("wxMoon").textContent = "Moon: " + bits.join(" ");
+    $("wxTomorrow").textContent = T.first != null && T.rise != null ? `Tomorrow: first light ${clock(T.first, off)}, sunrise ${clock(T.rise, off)}.` : "";
+  }
+}
+async function getJSON(url, ms = 12000) {
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms);
+  try { const r = await fetch(url, { signal: ctl.signal, credentials: "omit", referrerPolicy: "no-referrer" }); if (!r.ok) { const e = new Error("HTTP " + r.status); e.status = r.status; throw e; } return await r.json(); }
+  finally { clearTimeout(to); }
+}
+// Fetch the forecast for the current spot and keep it on the phone. Quiet means no messages (a check in the background).
+async function refreshWeather(quiet) {
+  const spot = S.spot; if (!spot || wx.busy) return;
+  if (navigator.onLine === false) { if (!quiet) toast("No signal. This is the saved forecast."); return; }
+  wx.busy = true; renderWeather();
+  let ok = false;
+  try {
+    let om;
+    try { om = await getJSON(forecastUrl(spot, true)); } catch (err) { if (err && err.status === 400) om = await getJSON(forecastUrl(spot, false)); else throw err; }
+    const pack = packForecast(om); if (!pack) throw new Error("not a forecast");
+    const key = spotKey(spot), fetched = Date.now();
+    if (pack.tz && !spot.tz) { const withTz = cleanSpot({ ...spot, tz: pack.tz }); if (withTz) { for (const o of S.spots) if (spotKey(o) === key) o.tz = withTz.tz; if (S.spot && spotKey(S.spot) === key) S.spot.tz = withTz.tz; saveSettings(); } }
+    if (!wxSave(key, pack, fetched)) throw new Error("storage");
+    ok = true; await restamp(key, spot.name, pack, fetched);
+  } catch (err) { if (!quiet) toast(wxLoad(spotKey(spot)) ? "Couldn't get a newer forecast. Showing the saved one." : "Couldn't get the forecast. Check your signal and try again.", 4200); }
+  finally { wx.busy = false; renderWeather(); }
+  if (ok && !quiet) toast("Forecast saved on this phone.");
+}
+// Once newer numbers arrive, catches that were stamped from a forecast (or had none) get the weather as it turned out.
+async function restamp(key, name, pack, fetched) {
+  let all; try { all = await store.list(); } catch { return; }
+  for (const c of all) {
+    if (!c.wx || c.wx.key !== key || !(c.wx.pending || c.wx.lead > 0)) continue;
+    const t = new Date(c.when).getTime(); if (!(t < fetched)) continue;
+    const got = conditionsAt(pack, t, fetched); if (!got) continue;
+    c.wx = { key, name: c.wx.name || name, ...got };
+    try { await store.put(c); } catch {}
+  }
+}
+// The weather to keep with a catch: from the saved forecast if it covers that hour, else a marker to fill in later.
+function wxStamp(when) {
+  const spot = S.spot; if (!spot) return null;
+  const key = spotKey(spot), t = new Date(when).getTime(), c = wxLoad(key), got = c && Number.isFinite(t) ? conditionsAt(c.pack, t, c.fetched) : null;
+  return got ? { key, name: spot.name, ...got } : { key, name: spot.name, pending: 1 };
+}
+$("wxRefresh").addEventListener("click", () => refreshWeather(false));
+$("wxChange").addEventListener("click", () => { wx.picking = true; wx.found = null; renderWeather(); });
+$("wxPickCancel").addEventListener("click", () => { wx.picking = false; renderWeather(); });
+$("wxHere").addEventListener("click", () => {
+  if (!navigator.geolocation) { toast("This phone won't share its location with the app. Type a town instead.", 4200); return; }
+  busy("Finding you…");
+  navigator.geolocation.getCurrentPosition((p) => { busy(""); setSpot({ name: "", lat: p.coords.latitude, lon: p.coords.longitude }); }, () => { busy(""); toast("Couldn't get your location. Type a town instead.", 4200); }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+});
+async function findPlace() {
+  const q = $("wxQ").value.trim(); if (!q || wx.finding) return;
+  const typed = parseLatLon(q); if (typed) { setSpot(typed); return; }
+  if (navigator.onLine === false) { toast("No signal to look that up. Use where you are now, or type a latitude and longitude.", 5200); return; }
+  wx.finding = true; wx.found = null; renderWeather();
+  try { const r = await getJSON(geocodeUrl(q), 8000); wx.found = (Array.isArray(r && r.results) ? r.results : []).map(placeToSpot).filter(Boolean).slice(0, 6); }
+  catch { wx.found = null; toast("Couldn't look that up. Check your signal and try again.", 4200); }
+  finally { wx.finding = false; renderWeather(); }
+}
+$("wxFind").addEventListener("click", findPlace);
+$("wxQ").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); findPlace(); } });
 
 /* ---------- backup and restore: the whole log as one zip file, no accounts and no signal needed ---------- */
 const bk = { file: null, url: "", sig: "", count: 0, maxId: 0, working: false };
@@ -1247,7 +1528,7 @@ if (isIOS && !isInstalled) $("safariNote").hidden = false;
 paintFacts();
 show(S.tipsSeen ? "measure" : "tips");
 readTag();
-window.LR = { ed, S, store, toScreen, toImage, currentCircle, currentMeasure, snapBall, restoreFrom, bk, VERSION };
+window.LR = { ed, S, store, toScreen, toImage, currentCircle, currentMeasure, snapBall, restoreFrom, bk, wx, wxLoad, renderWeather, refreshWeather, VERSION };
 // Save the app onto the phone right away, keep checking until every file is there, then say so once.
 // The Home Screen app has its own storage, so this has to happen there (with signal) before it can open offline.
 async function settleOffline() {
@@ -1267,6 +1548,8 @@ async function settleOffline() {
   } catch {}
 }
 settleOffline();
+// Keep the saved forecast fresh whenever the app is opened with signal, so the lake has the newest one and catches get their weather.
+if (S.spot) { const c = wxLoad(spotKey(S.spot)); if (!c || Date.now() - c.fetched > 3 * HOUR) setTimeout(() => refreshWeather(true), 1500); }
 </script>
 </body>
 </html>
