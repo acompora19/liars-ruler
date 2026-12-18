@@ -306,9 +306,10 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
       <p class="hint" id="ballHint"></p>
       <p class="warn" id="ballWarn" hidden></p>
       <div class="chips" id="edBalls" hidden></div>
-      <div class="seg" id="modeSeg"><button type="button" data-v="drag">Drag a circle</button><button type="button" data-v="tap">Tap the edge</button></div>
-      <div class="row"><button class="btn quiet" id="zoomBall" type="button">Zoom to ball</button><button class="btn quiet" id="fitAll" type="button">Whole photo</button><button class="btn quiet" id="undoEdge" type="button">Undo tap</button></div>
+      <div class="seg" id="modeSeg" hidden><button type="button" data-v="drag">Drag a circle</button><button type="button" data-v="tap">Tap the edge</button></div>
+      <div class="row" id="ballRow" hidden><button class="btn quiet" id="snapBtn" type="button">Snap to edge</button><button class="btn quiet" id="undoEdge" type="button">Undo tap</button><button class="btn quiet" id="zoomBall" type="button">Zoom to ball</button><button class="btn quiet" id="fitAll" type="button">Whole photo</button></div>
       <button class="btn go big" id="toFish" type="button">Next: mark the fish</button>
+      <button class="btn quiet" id="goManual" type="button" hidden>Fix the circle by hand</button>
     </div>
     <div id="pFish" style="display:grid;gap:8px" hidden>
       <div class="reading" id="reading" hidden><span class="num" id="rNum"></span><span class="unit" id="rUnit"></span><span class="pm" id="rPm"></span><span class="sub" id="rSub"></span></div>
@@ -369,9 +370,9 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <div id="toast" role="status" hidden></div>
 
 <script type="module">
-import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, fitCircle, fitErrFor, fmtLength, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize } from "./ruler-core.js";
+import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, findBall, fitBallRim, fitCircle, fitErrFor, fmtLength, focal35FromJpeg, focalPx, lensFactor, rimPoints, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize } from "./ruler-core.js";
 
-const VERSION = "lr-v3"; // keep in step with sw.js
+const VERSION = "lr-v4"; // keep in step with sw.js
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -582,47 +583,89 @@ for (const id of ["fileCam", "filePick"]) $(id).addEventListener("change", async
   catch (err) { console.error(err); toast("Couldn't open that photo. Try another one."); }
   finally { busy(""); }
 });
-// The browser turns the photo upright for us (it reads the camera's rotation tag); then we shrink it once, before any measuring.
+// The browser turns the photo upright for us (it reads the camera's rotation tag); then we shrink it once for the screen.
+// The original stays in memory so the ball's edge can be found at full detail, and the lens the camera used is read from the photo's info.
 async function loadPhoto(file) {
   const url = URL.createObjectURL(file);
   try {
+    let f35 = null;
+    try { f35 = focal35FromJpeg(await file.slice(0, 262144).arrayBuffer()); } catch {}
     const img = new Image(); img.decoding = "async";
     await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error("decode")); img.src = url; });
     const { w, h } = workSize(img.naturalWidth, img.naturalHeight);
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, w, h);
-    return c;
-  } finally { URL.revokeObjectURL(url); }
+    return { canvas: c, src: img, url, f35 };
+  } catch (err) { URL.revokeObjectURL(url); throw err; }
 }
 
 /* ---------- the editor ---------- */
 const CYAN = "#1FE5FF", YEL = "#FFD21F", HALO = "rgba(0,0,0,.85)";
 const HIT = 34, KNOB = 26, MAX_S = 8, LOUPE = 156;
 const cv = $("cv"), ctx = cv.getContext("2d"), lp = $("loupe"), lctx = lp.getContext("2d");
-const ed = { open: false, img: null, view: { s: 1, tx: 0, ty: 0 }, fitS: 1, cw: 0, ch: 0, stage: "ball", mode: "drag", located: false,
-  circle: null, edge: [], fit: null, pts: [], order: [], gesture: null, pointers: new Map(), loupe: null, raf: 0 };
+const ed = { open: false, img: null, src: null, url: "", k: 1, f35: null, lens: null, view: { s: 1, tx: 0, ty: 0 }, fitS: 1, cw: 0, ch: 0, stage: "ball", mode: "drag", located: false,
+  auto: null, manual: false, circle: null, edge: [], fit: null, pts: [], order: [], gesture: null, pointers: new Map(), loupe: null, raf: 0 };
 const toScreen = (p) => ({ x: p.x * ed.view.s + ed.view.tx, y: p.y * ed.view.s + ed.view.ty });
 const toImage = (x, y) => ({ x: (x - ed.view.tx) / ed.view.s, y: (y - ed.view.ty) / ed.view.s });
 const inImage = (p) => p.x >= 0 && p.y >= 0 && p.x <= ed.img.width && p.y <= ed.img.height;
 const pin = (p) => ({ x: clamp(p.x, 0, ed.img.width), y: clamp(p.y, 0, ed.img.height) });
-const currentCircle = () => (ed.mode === "tap" ? (ed.fit && ed.fit.ok ? ed.fit : null) : ed.circle);
+// The circle in use: the one the app found, unless you've taken over by hand.
+const currentCircle = () => (!ed.manual ? ed.auto : ed.mode === "tap" ? (ed.fit && ed.fit.ok ? ed.fit : null) : ed.circle);
 function currentMeasure() {
   const c = currentCircle();
   if (!c || ed.pts.length < 2) return null;
-  return measure({ ballMm: curBall().mm, rPx: c.r, points: ed.pts, fitErrPx: ed.mode === "tap" ? fitErrFor(ed.fit) : FIT_ERR_PX });
+  // An auto fit already allows for the lens. A hand-placed circle gets the lens correction here (when the photo says which lens).
+  const rPx = c.auto ? c.r : c.r * lensFactor(c, ed.lens);
+  const fitErrPx = c.auto ? Math.max(0.7, 2 * c.rms) : ed.mode === "tap" ? fitErrFor(ed.fit) : FIT_ERR_PX;
+  return measure({ ballMm: curBall().mm, rPx, points: ed.pts, fitErrPx });
+}
+const lensText = () => { const c = currentCircle(); return c && c.auto ? (c.lensFrom === "photo" ? `${ed.f35} mm lens` : "lens worked out from the ball") : ed.f35 ? `${ed.f35} mm lens` : "no lens info"; };
+
+/* find the ball's edge: a quick look around the tap on the shrunk photo, then an exact fit on the original at full detail */
+function grab(source, sx, sy, sw, sh, dw, dh) {
+  const c = document.createElement("canvas"); c.width = dw; c.height = dh;
+  const x = c.getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high";
+  x.drawImage(source, sx, sy, sw, sh, 0, 0, dw, dh);
+  return x.getImageData(0, 0, dw, dh).data;
+}
+function snapBall(tap, guess) {
+  const W = ed.img.width, H = ed.img.height;
+  let g = guess;
+  if (!g) {
+    const side = Math.min(Math.round(0.3 * Math.max(W, H)), W, H), x0 = clamp(Math.round(tap.x - side / 2), 0, W - side), y0 = clamp(Math.round(tap.y - side / 2), 0, H - side), N = 240, s = N / side;
+    const c = findBall(grab(ed.img, x0, y0, side, side, N, N), N, N, (tap.x - x0) * s, (tap.y - y0) * s);
+    if (!c) return null;
+    g = { cx: x0 + c.cx / s, cy: y0 + c.cy / s, r: c.r / s };
+  }
+  const half = Math.min(g.r * 1.35, W / 2, H / 2), x0 = clamp(g.cx - half, 0, W - 2 * half), y0 = clamp(g.cy - half, 0, H - 2 * half);
+  const k = ed.src ? ed.k : 1, D = Math.max(64, Math.min(Math.round(half * 2 * k), 1000)), s2 = D / (half * 2);
+  const data = grab(ed.src || ed.img, x0 * k, y0 * k, half * 2 * k, half * 2 * k, D, D);
+  const inC = (c) => ({ cx: (c.cx - x0) * s2, cy: (c.cy - y0) * s2, r: c.r * s2 });
+  const lens = { f: ed.lens.f ? ed.lens.f * s2 : null, fRange: ed.lens.fRange.map((v) => v * s2), ppx: (ed.lens.ppx - x0) * s2, ppy: (ed.lens.ppy - y0) * s2 };
+  // look a fifth of the radius either side of the rough guess, then tighten; never less than a few pixels, so small balls work too
+  const first = inC(g);
+  let f = fitBallRim(rimPoints(data, D, D, first, { band: Math.max(0.2, 8 / first.r) }), first, lens);
+  if (!f.ok) return null;
+  const near = { cx: f.cx, cy: f.cy, r: (f.a + f.b) / 2 };
+  f = fitBallRim(rimPoints(data, D, D, near, { band: Math.max(0.07, 6 / near.r) }), near, lens);
+  if (!f.ok) return null;
+  return { auto: true, cx: x0 + f.cx / s2, cy: y0 + f.cy / s2, r: f.r / s2, a: f.a / s2, b: f.b / s2, rot: f.rot, rms: f.rms / s2, used: f.used, total: f.total, lensFrom: f.lensFrom };
 }
 
-function openEditor(img) {
-  Object.assign(ed, { open: true, img, stage: "ball", located: false, circle: null, edge: [], fit: null, pts: [], order: [], gesture: null, loupe: null });
+function openEditor(photo) {
+  const img = photo.canvas, fpx = (mm) => focalPx(mm, img.width, img.height);
+  Object.assign(ed, { open: true, img, src: photo.src, url: photo.url, k: photo.src.naturalWidth / img.width, f35: photo.f35,
+    lens: { f: photo.f35 ? fpx(photo.f35) : null, fRange: [fpx(20), fpx(400)], ppx: img.width / 2, ppy: img.height / 2 },
+    stage: "ball", located: false, auto: null, manual: false, mode: "drag", circle: null, edge: [], fit: null, pts: [], order: [], gesture: null, loupe: null });
   ed.pointers.clear();
-  $("editor").hidden = false; document.body.classList.add("locked");
+  $("editor").hidden = false; document.body.classList.add("locked"); $("toast").hidden = true;
   cancelArmed = false; $("edCancel").textContent = "Cancel";
   paintMode(ed.mode);
   sizeCanvas(); fitView(); syncPanel(); redraw();
   if (document.fonts && document.fonts.load) Promise.all(['400 60px "IM Fell English"', 'italic 400 30px "IM Fell English"', '600 30px "Work Sans"', '700 20px "Courier Prime"'].map((f) => document.fonts.load(f))).catch(() => {});
 }
 function closeEditor() {
-  ed.open = false; ed.img = null; $("editor").hidden = true; $("saver").hidden = true; $("tipSheet").hidden = true; document.body.classList.remove("locked");
+  ed.open = false; ed.img = null; ed.src = null; if (ed.url) { URL.revokeObjectURL(ed.url); ed.url = ""; } $("editor").hidden = true; $("saver").hidden = true; $("tipSheet").hidden = true; document.body.classList.remove("locked");
 }
 let cancelArmed = false;
 $("edCancel").addEventListener("click", () => {
@@ -671,8 +714,9 @@ function drawOverlay(c, T, o = {}) {
   const circ = currentCircle();
   if (circ) {
     const q = P({ x: circ.cx, y: circ.cy }), r = circ.r * T.s;
-    halo(c, (o.loupe ? 1.6 : 2.6) * k, CYAN, () => c.arc(q.x, q.y, r, 0, Math.PI * 2));
-    if (o.handles && ed.stage === "ball" && ed.mode === "drag") {
+    if (circ.auto) halo(c, (o.loupe ? 1.6 : 2.6) * k, CYAN, () => c.ellipse(q.x, q.y, circ.a * T.s, circ.b * T.s, circ.rot, 0, Math.PI * 2));
+    else halo(c, (o.loupe ? 1.6 : 2.6) * k, CYAN, () => c.arc(q.x, q.y, r, 0, Math.PI * 2));
+    if (o.handles && ed.stage === "ball" && ed.manual && ed.mode === "drag") {
       for (let i = 0; i < 4; i++) {
         const a = i * Math.PI / 2, ax = Math.cos(a), ay = Math.sin(a);
         halo(c, 2, "#fff", () => { c.moveTo(q.x + (r + 5) * ax, q.y + (r + 5) * ay); c.lineTo(q.x + (r + KNOB - 9) * ax, q.y + (r + KNOB - 9) * ay); });
@@ -681,7 +725,7 @@ function drawOverlay(c, T, o = {}) {
       halo(c, 2.2, "#fff", () => { c.moveTo(q.x - 11, q.y); c.lineTo(q.x + 11, q.y); c.moveTo(q.x, q.y - 11); c.lineTo(q.x, q.y + 11); });
     }
   }
-  if (ed.stage === "ball" && ed.mode === "tap" && !o.card) {
+  if (ed.stage === "ball" && ed.manual && ed.mode === "tap" && !o.card) {
     for (const p of ed.edge) { const q = P(p); halo(c, 2, YEL, () => c.arc(q.x, q.y, o.loupe ? 5 : 8, 0, Math.PI * 2)); }
   }
   if (ed.pts.length && (ed.stage === "fish" || o.card)) {
@@ -730,6 +774,7 @@ function redraw() { if (!ed.raf) ed.raf = requestAnimationFrame(draw); }
 function hitTest(x, y) {
   const c = [];
   if (ed.stage === "fish") for (const p of ed.pts) c.push({ kind: "pt", p, at: toScreen(p), ref: toScreen(p) });
+  else if (!ed.manual) { /* the app's own fit has nothing to drag */ }
   else if (ed.mode === "tap") for (const p of ed.edge) c.push({ kind: "edge", p, at: toScreen(p), ref: toScreen(p) });
   else if (ed.circle) {
     const o = toScreen({ x: ed.circle.cx, y: ed.circle.cy }), r = ed.circle.r * ed.view.s;
@@ -752,9 +797,18 @@ cv.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   try { cv.setPointerCapture(e.pointerId); } catch {}
   const p = local(e); ed.pointers.set(e.pointerId, p);
-  if (ed.pointers.size === 2) { startPinch(); redraw(); return; }
+  if (ed.pointers.size === 2) {
+    const g = ed.gesture; // a second finger means zoom: take back the point the first finger just started placing
+    if (g && g.fresh) { const i = ed.pts.indexOf(g.fresh), j = ed.order.indexOf(g.fresh); if (i >= 0) ed.pts.splice(i, 1); if (j >= 0) ed.order.splice(j, 1); }
+    startPinch(); syncPanel(); redraw(); return;
+  }
   if (ed.pointers.size > 2) return;
   const hit = hitTest(p.x, p.y);
+  // Nose and tail: press, slide with the magnifier showing what's under your finger, lift.
+  if (!hit && ed.stage === "fish" && ed.pts.length < 2) {
+    const q = toImage(p.x, p.y);
+    if (inImage(q)) { ed.pts.push(q); ed.order.push(q); const at = toScreen(q); ed.gesture = { type: "handle", hit: { kind: "pt", p: q, at, ref: at }, dx: 0, dy: 0, id: e.pointerId, fresh: q }; moveHandle(p); return; }
+  }
   ed.gesture = hit ? { type: "handle", hit, dx: p.x - hit.ref.x, dy: p.y - hit.ref.y, id: e.pointerId }
     : { type: "pan", x0: p.x, y0: p.y, tx0: ed.view.tx, ty0: ed.view.ty, moved: false, id: e.pointerId };
   if (hit) moveHandle(p);
@@ -804,18 +858,21 @@ for (const ev of ["gesturestart", "gesturechange"]) $("editor").addEventListener
 
 function onTap(x, y) {
   const raw = toImage(x, y);
-  if (!inImage(raw)) return;
-  if (ed.stage === "ball") {
-    if (!ed.located) {
-      ed.located = true;
+  if (!inImage(raw) || ed.stage !== "ball") return;
+  if (!ed.manual) {
+    const fit = snapBall(raw);
+    if (fit) { ed.auto = fit; ed.located = true; zoomTo({ x: fit.cx, y: fit.cy }, fit.a); }
+    else if (ed.auto) toast("No ball found at that spot. Tap right on the ball.");
+    else {
+      ed.manual = true; ed.located = true; ed.mode = "drag"; paintMode("drag");
       const r = 0.035 * Math.max(ed.img.width, ed.img.height);
-      ed.circle = { cx: raw.x, cy: raw.y, r };
-      zoomTo(raw, r);
-    } else if (ed.mode === "drag") {
-      ed.circle = { ...ed.circle, cx: raw.x, cy: raw.y };
-      if (ed.circle.r * ed.view.s < 40) zoomTo(raw, ed.circle.r);
-    } else { ed.edge.push(raw); ed.fit = fitCircle(ed.edge); }
-  } else if (ed.pts.length < 2) { ed.pts.push(raw); ed.order.push(raw); }
+      ed.circle = { cx: raw.x, cy: raw.y, r }; zoomTo(raw, r);
+      toast("Couldn't find a clean edge there. Line the circle up by hand, then try Snap to edge.", 4200);
+    }
+  } else if (ed.mode === "drag") {
+    ed.circle = { ...ed.circle, cx: raw.x, cy: raw.y };
+    if (ed.circle.r * ed.view.s < 40) zoomTo(raw, ed.circle.r);
+  } else { ed.edge.push(raw); ed.fit = fitCircle(ed.edge); }
   syncPanel(); redraw();
 }
 
@@ -826,27 +883,32 @@ function syncPanel() {
   $("pBall").style.display = ball ? "grid" : "none"; $("pFish").style.display = ball ? "none" : "grid";
   $("st1").classList.toggle("on", ball); $("st2").classList.toggle("on", !ball); $("st3").classList.remove("on");
   if (ball) {
+    const auto = !ed.manual && !!ed.auto;
     let hint;
-    if (!ed.located) hint = "Tap the ball in the photo.";
-    else if (ed.mode === "drag") hint = "Drag the white dots until the circle hugs the ball's edge. Drag the middle cross to move it. Pinch to zoom. Fingers hiding part of it? Try Tap the edge.";
+    if (!ed.located) hint = "Tap the ball in the photo. The app finds its edge for you.";
+    else if (auto) hint = "Found it. If the blue line hugs the ball's edge, carry on. Wrong thing? Tap the ball again.";
+    else if (ed.mode === "drag") hint = "Drag the white dots until the circle is close to the ball's edge, then tap Snap to edge. Drag the middle cross to move it. Pinch to zoom.";
     else if (ed.fit && ed.fit.ok) hint = `Circle fits your ${ed.edge.length} taps. Add more, or drag a spot to fix it.`;
     else if (ed.edge.length >= 3 && ed.fit) hint = ed.fit.message;
     else hint = ed.edge.length ? `${ed.edge.length} down. Tap ${3 - ed.edge.length} more spot${ed.edge.length === 2 ? "" : "s"} around the ball's edge.` : "Tap 3 or more spots around the ball's edge, spread out. Skip any part a hand is covering.";
     $("ballHint").textContent = hint;
-    const px = c ? 2 * c.r : 0, small = c && px < 100 && ed.located;
+    const px = c ? 2 * (c.auto ? c.b : c.r) : 0, small = c && px < 100 && ed.located;
     $("ballWarn").hidden = !small;
     if (small) $("ballWarn").textContent = `The ball is only ${Math.round(px)} pixels across, so this reading will be rough. Next time move closer or zoom in.`;
     $("toFish").disabled = !c || !ed.located;
+    $("toFish").textContent = auto ? "Looks right: mark the fish" : "Next: mark the fish";
+    $("goManual").hidden = !auto;
+    $("modeSeg").hidden = !ed.manual; $("ballRow").hidden = !ed.manual;
+    $("snapBtn").hidden = ed.mode !== "drag"; $("snapBtn").disabled = !ed.circle;
     $("zoomBall").disabled = !c; $("undoEdge").hidden = ed.mode !== "tap"; $("undoEdge").disabled = !ed.edge.length;
-    $("modeSeg").style.visibility = ed.located ? "visible" : "hidden";
   } else {
     const n = ed.pts.length, m = currentMeasure();
-    $("fishHint").textContent = n === 0 ? "Tap the tip of the nose." : n === 1 ? (S.lengthType === "fork" ? "Now tap the fork of the tail." : "Now tap the tip of the tail.") : "Drag either end to fine-tune. Fish curved? Add a bend point and drag it onto the body.";
+    $("fishHint").textContent = n === 0 ? "Press on the tip of the nose, slide to fine-tune, then lift. Two fingers zoom and move the photo." : n === 1 ? (S.lengthType === "fork" ? "Now the fork of the tail, the same way." : "Now the tip of the tail, the same way.") : "Drag either end to fine-tune. Fish curved? Add a bend point and drag it onto the body.";
     $("reading").hidden = !m;
     if (m) {
       $("rNum").textContent = fmtNumber(m.mm, S.units); $("rUnit").textContent = S.units;
       $("rPm").textContent = `± ${fmtPlusMinus(m.pmMm, S.units)}`;
-      $("rSub").textContent = `${fmtLength(m.mm, otherUnits(S.units))} · ${typeWord()} · ball ${curBall().n}, ${Math.round(m.ballPx)} px across`;
+      $("rSub").textContent = `${fmtLength(m.mm, otherUnits(S.units))} · ${typeWord()} · ball ${curBall().n}, ${Math.round(m.ballPx)} px across · ${currentCircle().auto ? "auto fit" : "hand fit"} · ${lensText()}`;
     }
     $("fishWarn").hidden = !(m && m.small);
     if (m && m.small) $("fishWarn").textContent = "The ball is small in this photo, so the range is wide.";
@@ -861,6 +923,16 @@ const paintMode = seg($("modeSeg"), ed.mode, (v) => {
   syncPanel(); redraw();
 });
 $("zoomBall").addEventListener("click", () => { const c = currentCircle(); if (c) { zoomTo({ x: c.cx, y: c.cy }, c.r); redraw(); } });
+$("goManual").addEventListener("click", () => {
+  if (ed.auto) ed.circle = { cx: ed.auto.cx, cy: ed.auto.cy, r: (ed.auto.a + ed.auto.b) / 2 };
+  ed.manual = true; ed.mode = "drag"; paintMode("drag"); syncPanel(); redraw();
+});
+$("snapBtn").addEventListener("click", () => {
+  if (!ed.circle) return;
+  const fit = snapBall(null, ed.circle);
+  if (!fit) { toast("Couldn't find a clean edge near your circle. Line it up a little closer and try again.", 3800); return; }
+  ed.auto = fit; ed.manual = false; zoomTo({ x: fit.cx, y: fit.cy }, fit.a); syncPanel(); redraw();
+});
 $("fitAll").addEventListener("click", () => { fitView(); redraw(); });
 $("undoEdge").addEventListener("click", () => { ed.edge.pop(); ed.fit = fitCircle(ed.edge); syncPanel(); redraw(); });
 $("toFish").addEventListener("click", () => { if (!currentCircle()) return; ed.stage = "fish"; fitView(); syncPanel(); redraw(); });
@@ -935,7 +1007,7 @@ $("saveBtn").addEventListener("click", async () => {
     const card = renderCard({ species, when }), photoH = Math.round(ed.img.height * Math.min(1200 / ed.img.width, 1500 / ed.img.height));
     const blob = await new Promise((r) => card.toBlob(r, "image/jpeg", 0.9));
     const buf = await blob.arrayBuffer(), spot = await whereAmI();
-    const meta = { when, species, notes: $("fNotes").value.trim(), lengthMm: m.mm, pmMm: m.pmMm, lengthType: S.lengthType, units: S.units, ball: curBall().n, ballMm: curBall().mm, ballPx: Math.round(m.ballPx), thumb: thumbOf(card, photoH), lat: spot ? spot.lat : null, lon: spot ? spot.lon : null };
+    const meta = { when, species, notes: $("fNotes").value.trim(), lengthMm: m.mm, pmMm: m.pmMm, lengthType: S.lengthType, units: S.units, ball: curBall().n, ballMm: curBall().mm, ballPx: Math.round(m.ballPx), fit: currentCircle().auto ? "auto" : "hand", f35: ed.f35, thumb: thumbOf(card, photoH), lat: spot ? spot.lat : null, lon: spot ? spot.lon : null };
     const id = await store.add(meta, { buf, type: "image/jpeg" });
     try { localStorage.setItem("lr.species", species); } catch {}
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -1020,7 +1092,7 @@ if (isIOS && !isInstalled) $("safariNote").hidden = false;
 paintFacts();
 show(S.tipsSeen ? "measure" : "tips");
 readTag();
-window.LR = { ed, S, store, toScreen, toImage, currentCircle, currentMeasure, VERSION };
+window.LR = { ed, S, store, toScreen, toImage, currentCircle, currentMeasure, snapBall, VERSION };
 // Save the app onto the phone right away, keep checking until every file is there, then say so once.
 // The Home Screen app has its own storage, so this has to happen there (with signal) before it can open offline.
 async function settleOffline() {

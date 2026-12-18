@@ -219,3 +219,286 @@ export function tagUrl(pageUrl, n) {
 }
 /** The same link in the form a Shortcuts "Open URL" step is reported to need to open the Home Screen app. */
 export const webappUrl = (url) => String(url).replace(/^https?:/, "webapp:");
+
+/* ---------- finding the ball's edge automatically ----------
+   Two passes. findBall looks at a small, shrunk window around the tap and finds roughly where the ball is.
+   rimPoints + fitBallRim then work on the photo at full detail and place the edge to a fraction of a pixel.
+   All take plain RGBA pixel arrays, so they run in tests without a browser. */
+
+/** Edge strength and direction at each pixel, from whichever color channel changes most there. Yellow on a white sky only shows in blue. */
+function colorEdges(rgba, w, h) {
+  const gx = new Float32Array(w * h), gy = new Float32Array(w * h), mag = new Float32Array(w * h), row = w * 4;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = (y * w + x) * 4; let best = 0, bx = 0, by = 0;
+    for (let c = 0; c < 3; c++) {
+      const j = i + c;
+      const a = rgba[j - row - 4], b = rgba[j - row], d = rgba[j - row + 4], e = rgba[j - 4], f = rgba[j + 4], g = rgba[j + row - 4], k = rgba[j + row], l = rgba[j + row + 4];
+      const sx = (d + 2 * f + l) - (a + 2 * e + g), sy = (g + 2 * k + l) - (a + 2 * b + d), m = sx * sx + sy * sy;
+      if (m > best) { best = m; bx = sx; by = sy; }
+    }
+    const p = y * w + x; mag[p] = Math.sqrt(best); gx[p] = bx; gy[p] = by;
+  }
+  return { gx, gy, mag };
+}
+
+/**
+ * Rough ball finder for a small image (about 240 px square) with the tap somewhere on the ball.
+ * Every edge pixel votes for circle centers along the direction its edge faces; real circles pile votes on one spot, straight edges don't.
+ * Returns { cx, cy, r, score } in this image's pixels, or null. score is the share of the rim that has an edge on it.
+ */
+export function findBall(rgba, w, h, tapX, tapY, opt = {}) {
+  const rMin = opt.rMin ?? 6, rMax = Math.min(opt.rMax ?? 112, Math.floor(Math.min(w, h) * 0.48));
+  const { gx, gy, mag } = colorEdges(rgba, w, h);
+  const sorted = Float32Array.from(mag).sort();
+  let thr = Math.max(48, sorted[Math.floor(sorted.length * 0.85)]);
+  const ex = [], ey = [], ux = [], uy = [];
+  const collect = () => {
+    ex.length = ey.length = ux.length = uy.length = 0;
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      const p = y * w + x, m = mag[p];
+      if (m < thr) continue;
+      const nx = gx[p] / m, ny = gy[p] / m, ax = Math.round(nx), ay = Math.round(ny); // keep only the crest of each edge
+      if (mag[p + ay * w + ax] > m || mag[p - ay * w - ax] > m) continue;
+      ex.push(x); ey.push(y); ux.push(nx); uy.push(ny);
+    }
+  };
+  collect();
+  for (let tries = 0; ex.length > 7000 && tries < 6; tries++) { thr *= 1.25; collect(); }
+  if (ex.length < 12) return null;
+
+  const acc = new Float32Array(w * h);
+  for (let j = 0; j < ex.length; j++) for (let s = -1; s <= 1; s += 2) for (let r = rMin; r <= rMax; r++) {
+    const cx = Math.round(ex[j] + s * ux[j] * r), cy = Math.round(ey[j] + s * uy[j] * r);
+    if (cx >= 0 && cy >= 0 && cx < w && cy < h) acc[cy * w + cx] += 1;
+  }
+  const sm = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const p = y * w + x;
+    sm[p] = acc[p - w - 1] + acc[p - w] + acc[p - w + 1] + acc[p - 1] + acc[p] + acc[p + 1] + acc[p + w - 1] + acc[p + w] + acc[p + w + 1];
+  }
+  // the tap is on the ball, so the center is within one ball radius of it
+  const cands = [];
+  const x0 = Math.max(1, Math.floor(tapX - rMax)), x1 = Math.min(w - 2, Math.ceil(tapX + rMax)), y0 = Math.max(1, Math.floor(tapY - rMax)), y1 = Math.min(h - 2, Math.ceil(tapY + rMax));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const v = sm[y * w + x];
+    if (v <= 0 || Math.hypot(x - tapX, y - tapY) > rMax) continue;
+    if (v < sm[y * w + x - 1] || v < sm[y * w + x + 1] || v < sm[(y - 1) * w + x] || v < sm[(y + 1) * w + x]) continue;
+    cands.push({ x, y, v });
+  }
+  cands.sort((a, b) => b.v - a.v);
+  const picked = [];
+  for (const c of cands) { if (picked.length >= 8) break; if (picked.every((q) => Math.hypot(q.x - c.x, q.y - c.y) > 4)) picked.push(c); }
+
+  let best = null;
+  const hist = new Float32Array(rMax + 4);
+  for (const c of picked) {
+    hist.fill(0);
+    for (let j = 0; j < ex.length; j++) {
+      const dx = ex[j] - c.x, dy = ey[j] - c.y, d = Math.hypot(dx, dy);
+      if (d < rMin - 1 || d > rMax + 1) continue;
+      if (Math.abs(dx * ux[j] + dy * uy[j]) / d < 0.9) continue; // this edge doesn't face the center
+      const f = Math.floor(d), t = d - f; hist[f] += 1 - t; hist[f + 1] += t;
+    }
+    const rLow = Math.max(rMin, Math.ceil(Math.hypot(c.x - tapX, c.y - tapY) * 0.85));
+    const sup = (r) => (hist[r - 1] + hist[r] + hist[r + 1]) / (2 * Math.PI * r);
+    let top = 0;
+    for (let r = rLow; r <= rMax; r++) top = Math.max(top, sup(r));
+    if (top <= 0) continue;
+    // inner rings (an engraved mark, the seam's shadow) can score well too; the ball's own edge is the outermost strong one
+    for (let r = rMax; r >= rLow; r--) {
+      const s = sup(r);
+      if (s >= 0.6 * top && s >= sup(r - 1) && s >= sup(r + 1)) { if (!best || s > best.score) best = { cx: c.x, cy: c.y, r, score: s }; break; }
+    }
+  }
+  return best && best.score >= (opt.minScore ?? 0.3) ? best : null;
+}
+
+/**
+ * Walk outward along many rays from the guessed center and, on each, find where the color changes fastest near the guessed radius.
+ * A blurred edge changes fastest at its middle, so this lands on the true edge to a fraction of a pixel.
+ * Returns [{ x, y, a, w }]: the point, its ray angle, and how strong the edge is there.
+ */
+export function rimPoints(rgba, w, h, guess, opt = {}) {
+  const rays = opt.rays ?? 240, band = opt.band ?? 0.2, step = 0.5;
+  const r0 = Math.max(2, guess.r * (1 - band)), r1 = guess.r * (1 + band), n = Math.floor((r1 - r0) / step) + 1;
+  if (n < 11) return [];
+  const prof = new Float32Array(n * 3), sm = new Float32Array(n * 3), e = new Float32Array(n), out = [];
+  for (let k = 0; k < rays; k++) {
+    const a = (k / rays) * 2 * Math.PI, ca = Math.cos(a), sa = Math.sin(a);
+    let ok = true;
+    for (let i = 0; i < n; i++) {
+      const r = r0 + i * step, x = guess.cx + r * ca, y = guess.cy + r * sa;
+      if (x < 0 || y < 0 || x >= w - 1 || y >= h - 1) { ok = false; break; }
+      const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, p = (yi * w + xi) * 4, q = p + w * 4;
+      for (let c = 0; c < 3; c++) prof[i * 3 + c] = (rgba[p + c] * (1 - fx) + rgba[p + 4 + c] * fx) * (1 - fy) + (rgba[q + c] * (1 - fx) + rgba[q + 4 + c] * fx) * fy;
+    }
+    if (!ok) continue;
+    for (let i = 2; i < n - 2; i++) for (let c = 0; c < 3; c++) sm[i * 3 + c] = (prof[(i - 2) * 3 + c] + 2 * prof[(i - 1) * 3 + c] + 3 * prof[i * 3 + c] + 2 * prof[(i + 1) * 3 + c] + prof[(i + 2) * 3 + c]) / 9;
+    let bi = -1, bv = 0;
+    for (let i = 4; i < n - 4; i++) {
+      let s = 0; for (let c = 0; c < 3; c++) { const d = sm[(i + 2) * 3 + c] - sm[(i - 2) * 3 + c]; s += d * d; }
+      e[i] = Math.sqrt(s);
+      if (e[i] > bv) { bv = e[i]; bi = i; }
+    }
+    if (bi < 5 || bi > n - 6) continue; // strongest change is at the end of the search band: no clear edge on this ray
+    const y0 = e[bi - 1], y1 = e[bi], y2 = e[bi + 1], den = y0 - 2 * y1 + y2, off = den < 0 ? clampUnit((y0 - y2) / (2 * den)) : 0;
+    const r = r0 + (bi + off) * step;
+    out.push({ x: guess.cx + r * ca, y: guess.cy + r * sa, a, w: bv });
+  }
+  return out;
+}
+const clampUnit = (v) => Math.max(-0.5, Math.min(0.5, v));
+
+/** Three-number least-squares solver with a numeric slope. resFn(p) returns one miss per point. */
+function solveThree(p, resFn, iters = 25) {
+  p = p.slice();
+  for (let it = 0; it < iters; it++) {
+    const r = resFn(p), n = r.length, J = [null, null, null];
+    for (let a = 0; a < 3; a++) { const q = p.slice(); q[a] += 1e-4; const r2 = resFn(q); J[a] = new Float64Array(n); for (let i = 0; i < n; i++) J[a][i] = (r2[i] - r[i]) / 1e-4; }
+    const m = [0, 0, 0, 0, 0, 0, 0, 0, 0], g = [0, 0, 0];
+    for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) { g[a] -= J[a][i] * r[i]; for (let b = 0; b < 3; b++) m[a * 3 + b] += J[a][i] * J[b][i]; }
+    const step = solve3(m, g);
+    if (!step) break;
+    p[0] += step[0]; p[1] += step[1]; p[2] += step[2];
+    if (Math.hypot(step[0], step[1], step[2]) < 1e-6) break;
+  }
+  return p;
+}
+
+/**
+ * What a ball looks like through a lens. Away from the middle of the photo a ball's image is a slightly stretched oval
+ * (stretched along the line toward the photo's center), while anything flat at the same distance keeps its true scale.
+ * The oval's narrow width is the one that matches the flat scale. lens = { f, ppx, ppy }: focal length and photo center, in pixels.
+ * axis = where the line from the camera to the ball's center hits the photo; alpha = half the angle the ball takes up.
+ */
+function ballOval(ax, ay, alpha, lens) {
+  const f = lens.f, d = Math.hypot(ax, ay), th = Math.atan2(d, f);
+  const t1 = Math.tan(th - alpha), t2 = Math.tan(th + alpha), den = Math.cos(th) ** 2 - Math.sin(alpha) ** 2;
+  const a = f * (t2 - t1) / 2, b = f * Math.sin(alpha) / Math.sqrt(den), dc = f * (t2 + t1) / 2;
+  const dirx = d > 1e-9 ? ax / d : 1, diry = d > 1e-9 ? ay / d : 0;
+  return { cx: lens.ppx + dirx * dc, cy: lens.ppy + diry * dc, a, b, rot: Math.atan2(diry, dirx), r: f * Math.sin(alpha) / Math.cos(th), theta: th };
+}
+
+/**
+ * Fit the ball to rim points, ignoring the ones that landed on something else (a finger, the fish, a shadow).
+ * With lens info the fit uses the true oval shape and returns the radius to measure with (r); without it, a plain circle.
+ * Returns { ok, cx, cy, r, a, b, rot, rms, used, total, arc } in the same pixels as the points.
+ */
+export function fitBallRim(points, guess, lens = null) {
+  if (!points || points.length < 16) return { ok: false, why: "few" };
+  const ws = points.map((p) => p.w).sort((x, y) => x - y), gate = 0.3 * ws[Math.floor(ws.length * 0.75)];
+  const pts = points.filter((p) => p.w >= gate);
+  let c = { cx: guess.cx, cy: guess.cy, r: guess.r };
+  const miss = (p) => Math.hypot(p.x - c.cx, p.y - c.cy) - c.r;
+  // the oval's long and short sides differ from a circle by this much; a circle fit has to allow for it
+  const widest = lens ? (lens.f || (lens.fRange && lens.fRange[0])) : 0;
+  const stretch = () => (widest ? c.r * (1 / Math.cos(Math.atan2(Math.hypot(c.cx - lens.ppx, c.cy - lens.ppy), widest)) - 1) * 0.6 : 0);
+  let inl = pts.filter((p) => Math.abs(miss(p)) <= Math.max(2, 0.08 * c.r) + stretch());
+  for (let it = 0; it < 10; it++) {
+    if (inl.length < 12) return { ok: false, why: "few" };
+    const first = kasaFit(inl);
+    if (!first) return { ok: false, why: "line" };
+    c = refineCircle(inl, first);
+    const abs = inl.map((p) => Math.abs(miss(p))).sort((x, y) => x - y), mad = abs[Math.floor(abs.length / 2)];
+    const tol = Math.max(0.8, Math.min(3.7 * mad, 0.05 * c.r)) + stretch();
+    const next = pts.filter((p) => Math.abs(miss(p)) <= tol);
+    const same = next.length === inl.length && next.every((p, i) => p === inl[i]);
+    inl = next;
+    if (same) break;
+  }
+  let out = { cx: c.cx, cy: c.cy, r: c.r, a: c.r, b: c.r, rot: 0 }, res = inl.map(miss), f = null, lensFrom = "";
+  if (widest) {
+    // Fit the true oval for one focal length, dropping stray points as it goes.
+    const oval = (F, start) => {
+      const L = { f: F, ppx: lens.ppx, ppy: lens.ppy };
+      const resFn = (set) => (p) => {
+        const r = new Float64Array(set.length), un = Math.hypot(p[0], p[1], F);
+        for (let i = 0; i < set.length; i++) {
+          const vx = set[i].x - L.ppx, vy = set[i].y - L.ppy, vn = Math.hypot(vx, vy, F);
+          r[i] = (Math.acos(Math.max(-1, Math.min(1, (vx * p[0] + vy * p[1] + F * F) / (vn * un)))) - p[2] / F) * F;
+        }
+        return r;
+      };
+      let set = start, p = [c.cx - L.ppx, c.cy - L.ppy, Math.atan2(c.r, F) * F * Math.cos(Math.atan2(Math.hypot(c.cx - L.ppx, c.cy - L.ppy), F))];
+      for (let it = 0; it < 6; it++) {
+        p = solveThree(p, resFn(set));
+        const all = resFn(pts)(p), mine = Array.from(resFn(set)(p), Math.abs).sort((x, y) => x - y), mad = mine[Math.floor(mine.length / 2)];
+        const tol = Math.max(0.8, Math.min(3.7 * mad, 0.05 * c.r));
+        const next = pts.filter((_, i) => Math.abs(all[i]) <= tol);
+        const same = next.length === set.length && next.every((q, i) => q === set[i]);
+        if (next.length < 12) return null;
+        set = next;
+        if (same) break;
+      }
+      if (![p[0], p[1], p[2]].every(Number.isFinite) || !(p[2] > 0)) return null;
+      const r = Array.from(resFn(set)(p));
+      return { shape: ballOval(p[0], p[1], p[2] / F, L), res: r, set, rms: Math.sqrt(r.reduce((s, v) => s + v * v, 0) / r.length), F };
+    };
+    // Try a spread of lenses and keep the one whose oval matches the ball's outline best.
+    // Mid-photo every lens fits equally well, and there the choice makes no difference to the answer.
+    const byShape = () => {
+      if (!lens.fRange) return null;
+      const [lo, hi] = lens.fRange, N = 22; let top = null;
+      for (let k = 0; k < N; k++) { const g = oval(lo * Math.pow(hi / lo, k / (N - 1)), inl); if (g && (!top || g.rms < top.rms - 1e-4)) top = g; }
+      return top;
+    };
+    let got = null;
+    if (lens.f) {
+      got = oval(lens.f, inl); lensFrom = "photo";
+      // The photo's lens info can be wrong for this picture (a cropped or edited photo). If the outline plainly disagrees with it, go by the outline.
+      if (!got || got.rms > 0.6) { const alt = byShape(); if (alt && (!got || alt.rms < 0.5 * got.rms)) { got = alt; lensFrom = "shape"; } }
+    } else { got = byShape(); lensFrom = "shape"; }
+    if (!got) return { ok: false, why: "fit" };
+    out = got.shape; res = got.res; inl = got.set; f = got.F;
+  }
+  const rms = Math.sqrt(res.reduce((s, v) => s + v * v, 0) / res.length), arc = arcDeg(inl, out.cx, out.cy);
+  const ok = Number.isFinite(out.r) && out.r > 3 && inl.length >= 0.3 * points.length && arc >= 150 && rms <= Math.max(1.5, 0.03 * out.r);
+  return { ok, why: ok ? "" : "weak", ...out, rms, used: inl.length, total: points.length, arc, f, lensFrom };
+}
+
+/**
+ * A circle placed by hand on a stretched ball sits between the oval's long and short widths.
+ * This is the factor that turns its radius into the one to measure with. 1 when the ball is mid-photo or there is no lens info.
+ */
+export function lensFactor(circle, lens) {
+  if (!lens || !(lens.f > 0)) return 1;
+  const c = Math.cos(Math.atan2(Math.hypot(circle.cx - lens.ppx, circle.cy - lens.ppy), lens.f));
+  return (2 * c) / (1 + c);
+}
+
+/** Focal length in pixels for a photo w x h, from its 35 mm-equivalent focal length (26 for an iPhone's 1x, 52 for its 2x). */
+export function focalPx(f35, w, h) { return f35 > 0 ? (f35 / 43.2666) * Math.hypot(w, h) : null; }
+
+/**
+ * Read the 35 mm-equivalent focal length a camera wrote into a JPEG (EXIF tag A405). buf: the first part of the file.
+ * Returns a number, or null when the photo doesn't carry it (screenshots, some edited or forwarded photos).
+ */
+export function focal35FromJpeg(buf) {
+  try {
+    const v = new DataView(buf instanceof ArrayBuffer ? buf : buf.buffer, buf.byteOffset || 0, buf.byteLength);
+    if (v.byteLength < 20 || v.getUint16(0) !== 0xFFD8) return null;
+    let o = 2;
+    while (o + 4 <= v.byteLength) {
+      const marker = v.getUint16(o), len = v.getUint16(o + 2);
+      if ((marker & 0xFF00) !== 0xFF00 || marker === 0xFFDA) return null;
+      if (marker === 0xFFE1 && o + 10 <= v.byteLength && v.getUint32(o + 4) === 0x45786966 && v.getUint16(o + 8) === 0) {
+        const t = o + 10, end = Math.min(v.byteLength, o + 2 + len), le = v.getUint16(t) === 0x4949;
+        const u16 = (p) => v.getUint16(p, le), u32 = (p) => v.getUint32(p, le);
+        const find = (ifd, tag) => {
+          if (ifd + 2 > end) return null;
+          const n = u16(ifd);
+          for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; if (e + 12 > end) return null; if (u16(e) === tag) return e; }
+          return null;
+        };
+        const ptr = find(t + u32(t + 4), 0x8769);
+        if (ptr == null) return null;
+        const e = find(t + u32(ptr + 8), 0xA405);
+        if (e == null) return null;
+        const type = u16(e + 2), val = type === 3 ? u16(e + 8) : type === 4 ? u32(e + 8) : 0;
+        return val > 0 && val < 2000 ? val : null;
+      }
+      o += 2 + len;
+    }
+  } catch {}
+  return null;
+}

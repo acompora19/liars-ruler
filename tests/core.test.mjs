@@ -2,6 +2,7 @@
 import {
   MM_PER_IN, arcDeg, bendSpot, cardName, cleanBallMm, dragRim, fitCircle, fitErrFor, fmtLength, fmtNumber, fmtPlusMinus,
   kasaFit, measure, mmPerPx, pathPx, stripToDiameter, workSize, cleanBallNumber, cleanBalls, nextBallNumber, tagUrl, webappUrl,
+  findBall, rimPoints, fitBallRim, lensFactor, focalPx, focal35FromJpeg,
 } from "../ruler-core.js";
 
 let failed = 0, ran = 0;
@@ -139,6 +140,103 @@ check("ball numbers are whole numbers 1 to 99", cleanBallNumber("3") === 3 && cl
   const t = tagUrl("https://acompora19.github.io/liars-ruler/index.html?ball=9#x", 3);
   check("tag link is the app's address plus the ball number", t === "https://acompora19.github.io/liars-ruler/?ball=3" && tagUrl("https://acompora19.github.io/liars-ruler/", 5) === "https://acompora19.github.io/liars-ruler/?ball=5", t);
   check("Shortcuts link swaps https for webapp", webappUrl(t) === "webapp://acompora19.github.io/liars-ruler/?ball=3");
+}
+
+// --- finding the ball's edge automatically ---
+// A made-up photo: two-tone ball (with its seam), a fish-colored bar touching it, a sloped background, blur and grain.
+// inBall(x, y) says whether a spot is on the ball, so the same painter draws round balls and lens-stretched ones.
+function paint(w, h, inBall, seamY, opt = {}) {
+  const rand = rng(opt.seed || 5), S = 3, px = new Float32Array(w * h * 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const acc = [0, 0, 0];
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const sx = x + (i + 0.5) / S - 0.5, sy = y + (j + 0.5) / S - 0.5;
+      let c = [60 + 40 * sx / w, 95 + 30 * sy / h, 110];
+      if (opt.bar && opt.bar(sx, sy)) c = [86, 108, 60];
+      if (inBall(sx, sy)) c = sy < seamY ? [232, 190, 40] : [122, 30, 36];
+      if (opt.finger && opt.finger(sx, sy)) c = [214, 160, 130];
+      acc[0] += c[0]; acc[1] += c[1]; acc[2] += c[2];
+    }
+    for (let c = 0; c < 3; c++) px[(y * w + x) * 3 + c] = acc[c] / (S * S);
+  }
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) {
+    let s = 0, n = 0; // soften like a lens does: weights 1-2-1 each way
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = Math.min(w - 1, Math.max(0, x + dx)), yy = Math.min(h - 1, Math.max(0, y + dy)), k = (2 - Math.abs(dx)) * (2 - Math.abs(dy));
+      s += px[(yy * w + xx) * 3 + c] * k; n += k;
+    }
+    out[(y * w + x) * 4 + c] = s / n + gauss(rand) * (opt.grain ?? 2.5);
+    out[(y * w + x) * 4 + 3] = 255;
+  }
+  return out;
+}
+const disc = (cx, cy, r) => (x, y) => Math.hypot(x - cx, y - cy) <= r;
+function snap(img, w, h, guess, lens) {
+  const first = fitBallRim(rimPoints(img, w, h, guess, { band: Math.max(0.2, 8 / guess.r) }), guess, lens);
+  if (!first.ok) return first;
+  const near = { cx: first.cx, cy: first.cy, r: (first.a + first.b) / 2 };
+  return fitBallRim(rimPoints(img, w, h, near, { band: Math.max(0.07, 6 / near.r) }), near, lens);
+}
+{
+  const w = 400, h = 400, t = { cx: 203.4, cy: 196.7, r: 131.37 };
+  const img = paint(w, h, disc(t.cx, t.cy, t.r), 190, { bar: (x, y) => y > 300 && y < 360 });
+  const f = snap(img, w, h, { cx: t.cx + 5, cy: t.cy - 4, r: t.r + 7 });
+  check("auto-fit lands on the ball's edge within a quarter pixel from a rough start", f.ok && Math.abs(f.r - t.r) < 0.25 && Math.hypot(f.cx - t.cx, f.cy - t.cy) < 0.25, `radius off ${(f.r - t.r).toFixed(3)} px, center off ${Math.hypot(f.cx - t.cx, f.cy - t.cy).toFixed(3)} px, used ${f.used}/${f.total} rays`);
+}
+{
+  const w = 400, h = 400, t = { cx: 198.2, cy: 205.6, r: 118.8 };
+  const finger = (x, y) => Math.hypot(x - 300, y - 300) < 62 || (x > 280 && y > 290 && y < 350);
+  const img = paint(w, h, disc(t.cx, t.cy, t.r), 200, { finger, bar: (x, y) => y < 92, seed: 9, grain: 4 });
+  const f = snap(img, w, h, { cx: t.cx - 6, cy: t.cy + 5, r: t.r - 8 });
+  check("with a finger over part of the edge and the fish touching, it still fits within 0.4 px", f.ok && Math.abs(f.r - t.r) < 0.4 && f.used < f.total, `radius off ${(f.r - t.r).toFixed(3)} px, used ${f.used}/${f.total} rays, ${f.arc.toFixed(0)} degrees of rim`);
+}
+{
+  const w = 120, h = 120, t = { cx: 60.7, cy: 58.2, r: 31.6 };
+  const f = snap(paint(w, h, disc(t.cx, t.cy, t.r), 57, { seed: 21 }), w, h, { cx: 62, cy: 57, r: 33 });
+  check("a small ball (63 px across) still fits within a third of a pixel", f.ok && Math.abs(f.r - t.r) < 0.33, f.ok ? `radius off ${(f.r - t.r).toFixed(3)} px` : f.why);
+}
+{
+  const w = 240, h = 240, t = { cx: 131.3, cy: 112.6, r: 23.4 };
+  const img = paint(w, h, disc(t.cx, t.cy, t.r), 110, { bar: (x, y) => y > 136 && y < 190 && x > 10 && x < 230, seed: 3 });
+  const g = findBall(img, w, h, 124, 118);
+  check("the rough finder locates a small ball from a tap on it", !!g && Math.hypot(g.cx - t.cx, g.cy - t.cy) < 2.5 && Math.abs(g.r - t.r) < 2.5, g ? `center off ${Math.hypot(g.cx - t.cx, g.cy - t.cy).toFixed(1)} px, radius off ${(g.r - t.r).toFixed(1)} px, score ${g.score.toFixed(2)}` : "not found");
+  const big = { cx: 118, cy: 124, r: 71 };
+  const g2 = findBall(paint(w, h, disc(big.cx, big.cy, big.r), 120, { seed: 4 }), w, h, 150, 150);
+  check("and a big one", !!g2 && Math.hypot(g2.cx - big.cx, g2.cy - big.cy) < 3 && Math.abs(g2.r - big.r) < 3, g2 ? `radius off ${(g2.r - big.r).toFixed(1)} px` : "not found");
+  const none = findBall(paint(w, h, () => false, 0, { bar: (x, y) => y > 100 && y < 150, seed: 6 }), w, h, 120, 120);
+  check("no ball in the window: it says so instead of guessing", none === null, none ? JSON.stringify(none) : "");
+}
+{
+  // A ball far from the middle of a 1x photo (focal 3000 px, photo 4000 x 3000). Flat things at its distance are 120 px per ball-radius.
+  const F = 3000, pp = { x: 2000, y: 1500 }, ax = 1500, ay = 800, want = 120;
+  const th = Math.atan2(Math.hypot(ax, ay), F), alpha = Math.asin(want * Math.cos(th) / F), un = Math.hypot(ax, ay, F);
+  const x0 = 3330, y0 = 2180, w = 440, h = 440; // window of the photo holding the ball
+  const inBall = (x, y) => { const vx = x + x0 - pp.x, vy = y + y0 - pp.y; return Math.acos((vx * ax + vy * ay + F * F) / (Math.hypot(vx, vy, F) * un)) <= alpha; };
+  const img = paint(w, h, inBall, 118, { seed: 12 });
+  const lens = { f: F, ppx: pp.x - x0, ppy: pp.y - y0 }, guess = { cx: 176, cy: 117, r: 124 };
+  const fl = snap(img, w, h, guess, lens), fc = snap(img, w, h, guess, null);
+  check("off-center ball: with lens info the fit gives the true scale", fl.ok && Math.abs(fl.r - want) < 0.35, `got ${fl.r.toFixed(2)} px, true ${want}, oval ${fl.a.toFixed(1)} x ${fl.b.toFixed(1)} px`);
+  const fs = snap(img, w, h, guess, { f: null, fRange: [1800, 16000], ppx: lens.ppx, ppy: lens.ppy });
+  check("photo without lens info: it works the lens out from the ball's own stretch", fs.ok && Math.abs(fs.r - want) < 0.6 && Math.abs(fs.f / F - 1) < 0.2, `got ${fs.r.toFixed(2)} px, lens worked out as ${fs.f.toFixed(0)} px (true ${F})`);
+  const hand = { cx: fl.cx, cy: fl.cy, r: (fl.a + fl.b) / 2 };
+  check("a hand-placed circle on that ball is 7% too big until the lens correction is applied", hand.r / want > 1.06 && Math.abs(hand.r * lensFactor(hand, lens) / want - 1) < 0.01, `hand circle ${hand.r.toFixed(1)} px, corrected ${(hand.r * lensFactor(hand, lens)).toFixed(1)} px`);
+  void fc;
+  check("no lens info or a centered ball means no correction", lensFactor({ cx: 5, cy: 5 }, null) === 1 && Math.abs(lensFactor({ cx: 2000, cy: 1500 }, { f: F, ppx: 2000, ppy: 1500 }) - 1) < 1e-12);
+}
+check("focal length in pixels: 26 mm on a 4000 x 3000 photo is about 3004", near(focalPx(26, 4000, 3000), 3004.6, 0.5) && focalPx(0, 4000, 3000) === null);
+{
+  // The smallest JPEG start that carries a focal length: one APP1 block, two tiny lists.
+  const make = (le, val) => {
+    const b = new Uint8Array(64), v = new DataView(b.buffer);
+    v.setUint16(0, 0xFFD8); v.setUint16(2, 0xFFE1); v.setUint16(4, 58); b.set([0x45, 0x78, 0x69, 0x66, 0, 0], 6);
+    const t = 12; b.set(le ? [0x49, 0x49] : [0x4D, 0x4D], t); v.setUint16(t + 2, 42, le); v.setUint32(t + 4, 8, le);
+    v.setUint16(t + 8, 1, le); v.setUint16(t + 10, 0x8769, le); v.setUint16(t + 12, 4, le); v.setUint32(t + 14, 1, le); v.setUint32(t + 18, 26, le);
+    v.setUint16(t + 26, 1, le); v.setUint16(t + 28, 0xA405, le); v.setUint16(t + 30, 3, le); v.setUint32(t + 32, 1, le); v.setUint16(t + 36, val, le);
+    return b.buffer;
+  };
+  check("reads the lens from a photo's info, either byte order", focal35FromJpeg(make(true, 52)) === 52 && focal35FromJpeg(make(false, 26)) === 26);
+  check("no lens info, or not a JPEG, gives null instead of a guess", focal35FromJpeg(new Uint8Array([0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]).buffer) === null && focal35FromJpeg(make(true, 0)) === null && focal35FromJpeg(new ArrayBuffer(4)) === null);
 }
 
 console.log(`\n${ran - failed} of ${ran} checks passed`);

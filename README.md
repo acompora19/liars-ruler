@@ -8,6 +8,8 @@ Live at https://acompora19.github.io/liars-ruler/
 
 - **Works with no signal.** Add it to the Home Screen, open it once with signal, and it runs from the phone after that.
 - **Photos stay on the phone.** Nothing is uploaded. There are no accounts, no keys and no paid services.
+- **Finds the ball for you.** Tap the ball and the app locates its edge on the full-size photo, to a fraction of a pixel. You can still fit it by hand.
+- **Allows for the lens.** A ball away from the middle of a photo looks slightly stretched; the app corrects for it.
 - **Shows its range.** Every reading comes with a ± so nobody has to argue about the last half inch.
 - **Catch log.** Saves a card with the photo, measuring line, length, species, date and notes. Share the card from the phone's share sheet.
 - **Numbered balls.** Each printed ball (1 to 5) has its own measured size. Pick the ball with one tap; the app remembers the last one and saves the ball number with each catch.
@@ -51,7 +53,10 @@ Safari and the Home Screen app keep **separate** catch logs on an iPhone. Always
 
 - **Scale:** millimeters per pixel = ball diameter in mm ÷ ball diameter in pixels.
 - **Length:** the pixel distance from nose to tail (through any bend points), times that scale. Inches = mm ÷ 25.4.
-- **Range:** a careful circle fit is good to about 2 pixels. The share that 2 pixels is of the ball's width is the share the length could be off. Ball 170 px across: 2 px is about 1.2%, or ±0.5 in on a 40 in pike. A bigger ball in the photo means a tighter range. Under 100 px the app warns you.
+- **Finding the ball:** a tap starts a quick search of the area around it for something round (every edge "votes" for where a circle's center would be). Then, on the original photo at full size, the app looks along 240 lines out from the center for the spot where the color changes fastest, and fits the ball's outline through those spots. Spots that landed on a finger, the fish or a shadow are thrown out. On test images this lands within a tenth of a pixel.
+- **The lens:** away from the middle of a photo, a ball's image is a slightly stretched oval, stretched along the line toward the photo's center, while flat things at the same distance keep their true scale. The oval's narrow width is the one that matches. Near the corner of a 1× photo the stretch is about 15%, and fitting a plain circle there makes a fish read about 6% short. The app reads which lens was used from the photo's info and fits the true oval. If the photo has no lens info, or the outline plainly disagrees with it (a cropped photo), it works the lens out from the ball's own stretch. A circle placed by hand gets the same correction when the photo has lens info.
+- **Range:** an auto fit is good to under a pixel; a careful hand fit to about 2 pixels. The share that 2 pixels is of the ball's width is the share the length could be off. Ball 170 px across: 2 px is about 1.2%, or ±0.5 in on a 40 in pike. A bigger ball in the photo means a tighter range. Under 100 px the app warns you.
+- **By hand:** "Fix the circle by hand" brings back the draggable circle, and "Snap to edge" re-runs the exact fit from wherever you left it.
 - **Tap-the-edge fit:** a least-squares circle through three or more tapped points (Kåsa's method for a first guess, then Gauss-Newton steps on the true distance). Taps that cover less than a quarter of the rim are refused.
 - **Big photos:** iPhone photos can be 24 megapixels and iOS Safari won't draw anything that large, so the photo is shrunk once to about 12 megapixels before any measuring. The ball and fish shrink together, so the answer doesn't change.
 
