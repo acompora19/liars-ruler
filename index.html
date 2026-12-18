@@ -373,7 +373,7 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <script type="module">
 import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, findBall, fitBallRim, fitCircle, fitErrFor, fmtLength, cameraDistanceMm, focal35FromPhoto, focalPx, lensFactor, rimPoints, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize } from "./ruler-core.js";
 
-const VERSION = "lr-v7"; // keep in step with sw.js
+const VERSION = "lr-v8"; // keep in step with sw.js
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -916,7 +916,7 @@ function syncPanel() {
     let hint;
     if (!ed.located) hint = "Tap the ball in the photo. The app finds its edge for you.";
     else if (auto) hint = "Found it. If the blue line hugs the ball's edge, carry on. Wrong thing? Tap the ball again.";
-    else if (ed.mode === "drag") hint = "Drag the white dots until the circle is close to the ball's edge, then tap Snap to edge. Drag the middle cross to move it. Pinch to zoom.";
+    else if (ed.mode === "drag") hint = "Drag the white dots until the circle is close to the ball's edge. Close is enough: the app tidies it onto the edge when you carry on. Drag the middle cross to move it.";
     else if (ed.fit && ed.fit.ok) hint = `Circle fits your ${ed.edge.length} taps. Add more, or drag a spot to fix it.`;
     else if (ed.edge.length >= 3 && ed.fit) hint = ed.fit.message;
     else hint = ed.edge.length ? `${ed.edge.length} down. Tap ${3 - ed.edge.length} more spot${ed.edge.length === 2 ? "" : "s"} around the ball's edge.` : "Tap 3 or more spots around the ball's edge, spread out. Skip any part a hand is covering.";
@@ -965,7 +965,16 @@ $("snapBtn").addEventListener("click", () => {
 });
 $("fitAll").addEventListener("click", () => { fitView(); redraw(); });
 $("undoEdge").addEventListener("click", () => { ed.edge.pop(); ed.fit = fitCircle(ed.edge); syncPanel(); redraw(); });
-$("toFish").addEventListener("click", () => { if (!currentCircle()) return; ed.stage = "fish"; fitView(); syncPanel(); redraw(); });
+$("toFish").addEventListener("click", () => {
+  if (!currentCircle()) return;
+  // A circle dragged by hand is a rough guide. If the ball's real edge is right there, move onto it: a thumb is good to
+  // about 2 pixels, the edge finder to a fraction of one. Only accepted when it agrees closely with where the circle was put.
+  if (ed.manual && ed.mode === "drag" && ed.circle) {
+    const c = ed.circle, fit = snapBall(null, c);
+    if (fit && Math.hypot(fit.cx - c.cx, fit.cy - c.cy) < 0.2 * c.r && Math.abs((fit.a + fit.b) / 2 / c.r - 1) < 0.12) { ed.auto = fit; ed.manual = false; toast("Tidied your circle onto the ball's edge.", 2200); }
+  }
+  ed.stage = "fish"; fitView(); syncPanel(); redraw();
+});
 $("backBall").addEventListener("click", () => { ed.stage = "ball"; const c = currentCircle(); if (c) zoomTo({ x: c.cx, y: c.cy }, c.r); syncPanel(); redraw(); });
 $("addBend").addEventListener("click", () => { const b = bendSpot(ed.pts); if (!b) return; ed.pts.splice(b.index, 0, b.point); ed.order.push(b.point); syncPanel(); redraw(); });
 $("undoPt").addEventListener("click", () => { const p = ed.order.pop(); if (!p) return; const i = ed.pts.indexOf(p); if (i >= 0) ed.pts.splice(i, 1); syncPanel(); redraw(); });

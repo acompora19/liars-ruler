@@ -122,6 +122,8 @@ What's known as of Dec 16, 2026. All of it comes from user reports on the web. N
 
 ## Checked on the iPhone
 
+- Dec 18, 2026 (v7): the same 45 in desk read **46.8 in ± 1.3** (4% long) at about 4 ft, this time with a **hand fit**, the ball on the desktop behind the front edge, and a photo with no lens info. Cause not pinned down; a thumb-placed circle a couple of pixels tight and the ball sitting at least its own radius behind the edge would each add about 2%. v8 tidies a hand-placed circle onto the ball's real edge when a clean edge is there.
+
 - Dec 18, 2026 (v6): a 45 in desk edge read **46.9 in** (4.2% long) at 1× from about 5.4 ft, with the ball on the desktop roughly 3 in behind the edge being measured (about 1.5% per inch at that distance). The app also warned that the ball was too small at 91 px across; that warning dated from hand fitting and was wrong for an auto fit. v7 only warns when the ball is under about 60 px across on the original photo.
 
 - Dec 18, 2026 (v5): a 13.5 in ledge read **13.5 in** with the ball sitting on the ledge at the same distance as the edge being measured, shot at 1× from about 4 ft. The photo's lens info came through ("26 mm lens"), which it had not on v4; v5 added reading it from non-JPEG photos.

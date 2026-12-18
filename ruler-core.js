@@ -343,7 +343,10 @@ export function rimPoints(rgba, w, h, guess, opt = {}) {
     if (bi < 5 || bi > n - 6) continue; // strongest change is at the end of the search band: no clear edge on this ray
     const y0 = e[bi - 1], y1 = e[bi], y2 = e[bi + 1], den = y0 - 2 * y1 + y2, off = den < 0 ? clampUnit((y0 - y2) / (2 * den)) : 0;
     const r = r0 + (bi + off) * step;
-    out.push({ x: guess.cx + r * ca, y: guess.cy + r * sa, a, w: bv });
+    // how far the edge stands out from the texture along the rest of this ray: a real rim is many times stronger, grain is not
+    let rest = 0, cnt = 0;
+    for (let i = 4; i < n - 4; i++) if (Math.abs(i - bi) > 6) { rest += e[i]; cnt++; }
+    out.push({ x: guess.cx + r * ca, y: guess.cy + r * sa, a, w: bv, clear: cnt ? bv / (rest / cnt + 1e-6) : 0 });
   }
   return out;
 }
@@ -387,7 +390,9 @@ function ballOval(ax, ay, alpha, lens) {
 export function fitBallRim(points, guess, lens = null) {
   if (!points || points.length < 16) return { ok: false, why: "few" };
   const ws = points.map((p) => p.w).sort((x, y) => x - y), gate = 0.3 * ws[Math.floor(ws.length * 0.75)];
-  const pts = points.filter((p) => p.w >= gate);
+  // keep rays whose edge is both strong and clearly stands out from its surroundings
+  const pts = points.filter((p) => p.w >= gate && (p.clear === undefined || p.clear >= 2.5));
+  if (pts.length < 16) return { ok: false, why: "weak" };
   let c = { cx: guess.cx, cy: guess.cy, r: guess.r };
   const miss = (p) => Math.hypot(p.x - c.cx, p.y - c.cy) - c.r;
   // the oval's long and short sides differ from a circle by this much; a circle fit has to allow for it
@@ -452,7 +457,7 @@ export function fitBallRim(points, guess, lens = null) {
     out = got.shape; res = got.res; inl = got.set; f = got.F;
   }
   const rms = Math.sqrt(res.reduce((s, v) => s + v * v, 0) / res.length), arc = arcDeg(inl, out.cx, out.cy);
-  const ok = Number.isFinite(out.r) && out.r > 3 && inl.length >= 0.3 * points.length && arc >= 150 && rms <= Math.max(1.5, 0.03 * out.r);
+  const ok = Number.isFinite(out.r) && out.r > 3 && inl.length >= 0.3 * points.length && arc >= 150 && rms <= Math.max(1.2, 0.012 * out.r);
   return { ok, why: ok ? "" : "weak", ...out, rms, used: inl.length, total: points.length, arc, f, lensFrom };
 }
 
