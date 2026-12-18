@@ -59,7 +59,11 @@ Safari and the Home Screen app keep **separate** catch logs on an iPhone. Always
 
 Type each ball's real size next to its number under Settings → Ball sizes. See `hardware/print-guide.md` for how to measure it. If all the balls measure within about 0.2 mm of each other, using one size for all of them is fine.
 
-Before the trip, photograph the ball next to a tape measure laid flat, measure 12 in and 36 in in the app, and write down what it said. The target is within 2% at 36 in (35.3 to 36.7).
+Before the trip, photograph the ball next to a tape measure, measure 12 in and 36 in in the app, and write down what it said. The target is within 2% at 36 in (35.3 to 36.7).
+
+**Raise the tape to the middle of the ball.** Lay the tape on a board or book about 1 in thick, with the ball on the table beside it, and shoot from straight above. A tape lying flat on the table is an inch farther from the camera than the widest part of the ball, and from 3 feet up that alone makes lengths read about 2.7% short.
+
+No calipers and only a tape measure? Use the paper strip (Settings → Ball sizes → How to measure a ball). A strip read to the nearest 1/16 in gives the diameter to about 0.25 mm, which is about 0.2 in on a 40 in fish. A strip around a true 50.0 mm ball is 157.1 mm (6 3/16 in), about 1 mm longer than a dollar bill. Printer paper is about 0.1 mm thick, so take 0.1 mm off the answer.
 
 | Date | Ball size entered | Lens | 12 in read as | 36 in read as | Notes |
 |---|---|---|---|---|---|
