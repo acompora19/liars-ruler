@@ -39,6 +39,10 @@ The ± the app shows has two parts: how well the outline fits the ball, and an a
 
 **The foolproof way to hold the ball:** don't hold it. Let it hang on its cord from the hand that's under the fish (or from the jaw gripper). Gravity puts it beside the fish, at the fish's distance, with no fingers over its edge.
 
+- Hang it from a **finger or the knuckles** of the hand under the fish, not far up the wrist. A wrist sits a couple of inches back toward your body, and a ball that hangs behind the fish makes it read long (about 1% per inch from 8 ft).
+- Keep the cord **short**, so the ball hangs 2 to 4 in below the hand, stays in the photo and stops swinging quickly.
+- Let it **hang still** and make sure the whole ball shows, not half hidden behind the fish or an arm.
+
 ## Putting it on the iPhone
 
 1. Open the site in **Safari**.
@@ -117,6 +121,8 @@ What's known as of Dec 16, 2026. All of it comes from user reports on the web. N
 - `hardware/`: print guide for the Bobber ball. The design scripts (`bobber.py`, `nfcball.py`) still need copying in from the 3D Print project.
 
 ## Checked on the iPhone
+
+- Dec 18, 2026 (v5): a 13.5 in ledge read **13.5 in** with the ball sitting on the ledge at the same distance as the edge being measured, shot at 1× from about 4 ft. The photo's lens info came through ("26 mm lens"), which it had not on v4; v5 added reading it from non-JPEG photos.
 
 - Dec 18, 2026 (v4): the same stand read **9.3 in** (3.3% long) with the ball moved beside it, shot from about 2.3 ft looking down. From that close an inch of ball position is 3.6%, so the two readings (8.7 and 9.3) are the ball sitting about an inch in front and then about an inch behind the measured edge, in the camera's line of sight. Not confirmed on the original photos. A 9 in object forces a close shot; a 40 in fish at 2× is shot from about 7 ft, where an inch is about 1.2%.
 - Dec 18, 2026 (v4): a 9 in stand read **8.7 in** (3.3% short) with the ball sitting on the counter **in front of** it, shot from about 2.5 to 3 ft. The auto fit worked first try. The miss matches the ball's middle being about an inch closer to the camera than the edge being measured (1 in ÷ 30 in ≈ 3.3%), so it is a ball-placement error, not a fitting error. The photo arrived with no lens info ("lens worked out from the ball").
