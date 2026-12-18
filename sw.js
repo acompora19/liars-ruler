@@ -1,7 +1,7 @@
 // Liar's Ruler service worker: keeps the whole app on the phone so it opens and measures with no signal.
 // Everything is served from the saved copy first, so a new release only shows up when VERSION changes. Bump it on every release
 // (and the matching VERSION in index.html).
-const VERSION = "lr-v9";
+const VERSION = "lr-v10";
 const SHELL = [
   "./", "index.html", "ruler-core.js", "manifest.json", "icon-64.png", "icon-180.png", "icon-512.png",
   "fonts/im-fell-english-latin-400-normal.woff2", "fonts/im-fell-english-latin-400-italic.woff2",

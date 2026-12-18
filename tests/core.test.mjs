@@ -2,7 +2,7 @@
 import {
   MM_PER_IN, arcDeg, bendSpot, cardName, cleanBallMm, dragRim, fitCircle, fitErrFor, fmtLength, fmtNumber, fmtPlusMinus,
   kasaFit, measure, mmPerPx, pathPx, stripToDiameter, workSize, cleanBallNumber, cleanBalls, nextBallNumber, tagUrl, webappUrl,
-  findBall, rimPoints, fitBallRim, locateBall, lensFactor, focalPx, focal35FromJpeg, focal35FromPhoto, cameraDistanceMm,
+  findBall, rimPoints, fitBallRim, locateBall, lensFactor, focalPx, focal35FromJpeg, focal35FromPhoto, cameraDistanceMm, crc32, zipStore, zipList, zipRaw, zipIntact, catchKey, cleanCatch, looksJpeg, mergeBalls, backupName, backupCardName,
 } from "../ruler-core.js";
 
 let failed = 0, ran = 0;
@@ -279,6 +279,34 @@ check("focal length in pixels: 26 mm on a 4000 x 3000 photo is about 3004", near
   }
   check("camera distance from the lens and the ball's size: 26 mm lens, ball 175 px across on a 4000 x 3000 photo, about 2.8 ft", near(cameraDistanceMm(50.2, 87.5, focalPx(26, 4000, 3000)), 862, 2) && cameraDistanceMm(50, 80, null) === null);
   check("no lens info, or not a JPEG, gives null instead of a guess", focal35FromJpeg(new Uint8Array([0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]).buffer) === null && focal35FromJpeg(make(true, 0)) === null && focal35FromJpeg(new ArrayBuffer(4)) === null);
+}
+
+/* ---------- backup file ---------- */
+{
+  const enc = (t) => new TextEncoder().encode(t), join = (parts) => { const n = parts.reduce((a, p) => a + p.length, 0), out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
+  check("zip checksum matches the standard test value", crc32(enc("123456789")) === 0xCBF43926 && crc32(new Uint8Array(0)) === 0);
+  const pic = new Uint8Array(70000); for (let i = 0; i < pic.length; i++) pic[i] = (i * 131 + 7) & 0xFF; pic.set([0xFF, 0xD8, 0xFF, 0xE0], 0);
+  const files = [{ name: "backup.json", bytes: enc('{"hello":"wörld"}') }, { name: "cards/001-2026-06-24-northern-pike-41.5in.jpg", bytes: pic }, { name: "empty.txt", bytes: new Uint8Array(0) }];
+  const zip = join(zipStore(files, new Date(2026, 5, 24, 18, 30, 10))), list = zipList(zip);
+  check("backup zip: every file comes back out byte for byte", list.length === 3 && list.every((e, i) => e.name === files[i].name && e.method === 0 && zipIntact(e, zipRaw(zip, e)) && zipRaw(zip, e).every((b, k) => b === files[i].bytes[k])));
+  const bad = zip.slice(); bad[list[1].start + 500] ^= 0x40;
+  check("backup zip: a damaged picture is noticed", !zipIntact(zipList(bad)[1], zipRaw(bad, zipList(bad)[1])) && zipIntact(zipList(bad)[0], zipRaw(bad, zipList(bad)[0])));
+  let threw = 0; for (const junk of [enc("not a zip at all, just words"), new Uint8Array(0), zip.subarray(0, zip.length - 30)]) { try { zipList(junk); } catch { threw++; } }
+  check("backup zip: a file that isn't a zip, or is cut short, is refused", threw === 3);
+
+  const fish = { id: 7, when: "2026-06-24T18:30", species: "Northern pike", notes: "weed edge", lengthMm: 1054.1234567, pmMm: 22.5, lengthType: "total", units: "in", ball: 1, ballMm: 50.2, ballPx: 91, fit: "auto", f35: 26, thumb: "data:image/jpeg;base64,/9j/4AAQ", lat: 50.1234, lon: -93.5 };
+  const back = cleanCatch(JSON.parse(JSON.stringify(fish)));
+  check("a catch survives the trip through a backup unchanged (minus its row number)", back && !("id" in back) && Object.keys(back).every((k) => back[k] === fish[k]) && catchKey(back) === catchKey(fish));
+  check("the same fish is recognised, a different one isn't", catchKey(fish) === catchKey({ ...fish, id: 99, notes: "edited" }) && catchKey(fish) !== catchKey({ ...fish, lengthMm: 1054.2 }) && catchKey(fish) !== catchKey({ ...fish, when: "2026-06-24T18:31" }));
+  const odd = cleanCatch({ ...fish, thumb: "https://example.com/track.gif", lat: 500, extra: "<script>", species: "  Walleye  ", fit: "magic", units: "furlongs", ball: "x" });
+  check("a backup can't smuggle in a web picture, odd fields or a bad location", odd && odd.thumb === "" && odd.lat === null && odd.lon === null && !("extra" in odd) && odd.species === "Walleye" && odd.fit === "hand" && odd.units === "in" && odd.ball === null);
+  check("things that aren't catches are refused", [null, 5, {}, { ...fish, lengthMm: "long" }, { ...fish, lengthMm: -3 }, { ...fish, when: "yesterday" }, { ...fish, species: "" }, { ...fish, ballMm: 0 }].every((x) => cleanCatch(x) === null));
+  check("a card must start like a JPEG", looksJpeg(pic) && !looksJpeg(enc("<html>")) && !looksJpeg(new Uint8Array(2)));
+
+  const mb = mergeBalls([{ n: 1, mm: 50 }, { n: 2, mm: 49.8 }], [{ n: 1, mm: 50.2 }, { n: 2, mm: 50.3 }, { n: 4, mm: 50.1 }]);
+  check("restoring ball sizes: fills in an untouched ball, adds a missing one, leaves a typed one alone", mb.changed === 2 && JSON.stringify(mb.balls) === JSON.stringify([{ n: 1, mm: 50.2 }, { n: 2, mm: 49.8 }, { n: 4, mm: 50.1 }]));
+  check("restoring ball sizes: junk or nothing changes nothing", mergeBalls([{ n: 1, mm: 50.2 }], null).changed === 0 && mergeBalls([{ n: 1, mm: 50.2 }], [{ n: "x", mm: "y" }]).balls.length === 1 && mergeBalls([{ n: 1, mm: 50.2 }], [{ n: 1, mm: 50 }]).balls[0].mm === 50.2);
+  check("backup and card file names", backupName(new Date(2026, 5, 24, 7, 5)) === "liars-ruler-backup-2026-06-24-0705.zip" && backupCardName(0, fish) === "cards/001-2026-06-24-northern-pike-41.5in.jpg");
 }
 
 console.log(`\n${ran - failed} of ${ran} checks passed`);

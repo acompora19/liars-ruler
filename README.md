@@ -12,6 +12,7 @@ Live at https://acompora19.github.io/liars-ruler/
 - **Allows for the lens.** A ball away from the middle of a photo looks slightly stretched; the app corrects for it.
 - **Shows its range.** Every reading comes with a ± so nobody has to argue about the last half inch.
 - **Catch log.** Saves a card with the photo, measuring line, length, species, date and notes. Share the card from the phone's share sheet.
+- **Backup file.** One tap packs every catch and card into a single zip file to keep in Files or iCloud Drive. Any phone or computer can load it back in.
 - **Numbered balls.** Each printed ball (1 to 5) has its own measured size. Pick the ball with one tap; the app remembers the last one and saves the ball number with each catch.
 - **Tap to open (optional).** An NFC tag inside each ball can open the app with that ball already picked. The app works the same with no tags.
 
@@ -51,9 +52,36 @@ The ± the app shows has two parts: how well the outline fits the ball, and an a
 4. Go to **Settings** in the app. Under "Offline copy" it should say "Saved on this phone."
 5. Test it: turn on airplane mode and open it again.
 
-Catches are stored inside the Home Screen app. Deleting the icon deletes the log, so share the cards you want to keep to Photos first.
+Catches are stored inside the Home Screen app and nowhere else. Deleting the icon deletes the log, so make a backup first (below).
 
 Safari and the Home Screen app keep **separate** catch logs on an iPhone. Always log from the Home Screen app. If the app notices it is running in a Safari tab on an iPhone, it says so at the top of the screen.
+
+## Backing up the log
+
+The log lives only inside the app on one phone. The website has nothing to show on any other device, because nothing is ever uploaded. A backup file is how the log gets anywhere else, and how it survives a lost phone or a deleted icon.
+
+**To back up**
+
+1. Open the **Log** screen and scroll to "Back up the log".
+2. Tap **Back up my log**. The phone's share sheet opens.
+3. Tap **Save to Files** and pick iCloud Drive (or anywhere you'll find it again).
+
+If the share sheet doesn't open on the first tap, the button changes to **Save the backup file**. Tap it once more.
+
+**To load a backup** (same phone, a new phone, or a computer)
+
+1. Open the app, or the website on a computer, and go to **Log**.
+2. Tap **Load a backup** and pick the zip file.
+
+Loading only adds catches that aren't there yet. It never removes or replaces anything, so loading the same file twice is harmless, and two phones can swap backups to end up with the same log. Ball sizes come along too, but only for balls the device doesn't have or hasn't had a size typed for.
+
+The Log screen says when the last backup was made and how many catches aren't in it yet.
+
+**What the file is.** A plain zip named `liars-ruler-backup-<date>-<time>.zip`. Inside: a `cards` folder with every catch card as a normal JPEG, `backup.json` with the details of each catch, and a short read-me. The cards can be opened without the app. The file holds everything in the log, including notes and any saved locations, so treat it like the log itself.
+
+**Moving catches out of Safari.** If some fish were logged in a Safari tab by mistake, back up there, then load that file in the Home Screen app.
+
+When loading, the app treats the file as untrusted: it checks each picture against the zip's checksum, keeps only the fields it knows, and refuses anything that isn't a Liar's Ruler backup.
 
 ## How the number is worked out
 
@@ -135,6 +163,8 @@ What's known as of Dec 16, 2026. All of it comes from user reports on the web. N
 
 ## Not checked yet
 
+- **Backup on a real iPhone.** In a desktop browser the whole round trip is tested (back up, load on a clean device, cards byte for byte the same, offline). On the phone, two steps rely on iOS and haven't been tried: the share sheet accepting a zip file, and the file picker offering it back.
+
 - The tape-measure test on a real phone (table above).
 - Sharing a card from the iPhone's share sheet.
 - The NFC tag tests above.
@@ -144,5 +174,6 @@ What's known as of Dec 16, 2026. All of it comes from user reports on the web. N
 
 - Find the ball automatically and pre-place the circle.
 - A correction for a ball sitting lower than the fish, if the tape tests show it matters.
+- A shared online log for the group (the recipe app's free Firebase setup would do it). Not built: it needs signal to sync and stores the cards online. The backup file covers moving and protecting the log without either.
 - A shared leaderboard for the group.
 - A weight estimate from length, once species formulas are researched and cited.

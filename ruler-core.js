@@ -597,3 +597,124 @@ export function locateBall(grab, W, H, tap, lens, k = 1, guess = null) {
   passed.sort((a, b) => b.a - a.a);
   return passed.find((f) => share(f) >= 0.8 * top);
 }
+
+/* ---------- backup file: a plain zip holding every card picture plus one list of the catches ---------- */
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+/** The checksum zip files use to notice damage. */
+export function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+const utf8 = (s) => new TextEncoder().encode(s);
+function dosStamp(d) {
+  const y = Math.min(2107, Math.max(1980, d.getFullYear()));
+  return { time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date: ((y - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate() };
+}
+/**
+ * Pack files into a zip without squeezing them (the pictures are JPEGs already). Any computer or phone can open it.
+ * Takes [{name, bytes}] and returns the pieces in order; hand them to `new Blob(parts)`. The file bytes are not copied.
+ */
+export function zipStore(files, when = new Date()) {
+  const { time, date } = dosStamp(when), parts = [], central = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = utf8(f.name), crc = crc32(f.bytes), size = f.bytes.length;
+    const h = new Uint8Array(30 + name.length), v = new DataView(h.buffer);
+    v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true); v.setUint16(6, 0x0800, true); v.setUint16(8, 0, true);
+    v.setUint16(10, time, true); v.setUint16(12, date, true); v.setUint32(14, crc, true); v.setUint32(18, size, true); v.setUint32(22, size, true);
+    v.setUint16(26, name.length, true); v.setUint16(28, 0, true); h.set(name, 30);
+    const c = new Uint8Array(46 + name.length), w = new DataView(c.buffer);
+    w.setUint32(0, 0x02014b50, true); w.setUint16(4, 20, true); w.setUint16(6, 20, true); w.setUint16(8, 0x0800, true); w.setUint16(10, 0, true);
+    w.setUint16(12, time, true); w.setUint16(14, date, true); w.setUint32(16, crc, true); w.setUint32(20, size, true); w.setUint32(24, size, true);
+    w.setUint16(28, name.length, true); w.setUint32(42, offset, true); c.set(name, 46);
+    parts.push(h, f.bytes); central.push(c); offset += h.length + size;
+  }
+  const cdSize = central.reduce((s, c) => s + c.length, 0), end = new Uint8Array(22), e = new DataView(end.buffer);
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cdSize, true); e.setUint32(16, offset, true);
+  return [...parts, ...central, end];
+}
+/** List what a zip holds: [{name, method (0 stored, 8 squeezed), crc, compSize, size, start}]. Throws if it isn't a zip. */
+export function zipList(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), n = bytes.length;
+  let p = -1;
+  for (let i = n - 22; i >= Math.max(0, n - 22 - 65535); i--) if (v.getUint32(i, true) === 0x06054b50) { p = i; break; }
+  if (p < 0) throw new Error("not a zip");
+  const count = v.getUint16(p + 10, true), out = [];
+  let q = v.getUint32(p + 16, true);
+  for (let k = 0; k < count; k++) {
+    if (q + 46 > n || v.getUint32(q, true) !== 0x02014b50) throw new Error("damaged zip");
+    const method = v.getUint16(q + 10, true), crc = v.getUint32(q + 16, true), compSize = v.getUint32(q + 20, true), size = v.getUint32(q + 24, true);
+    const nl = v.getUint16(q + 28, true), xl = v.getUint16(q + 30, true), cl = v.getUint16(q + 32, true), local = v.getUint32(q + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(q + 46, q + 46 + nl));
+    if (local + 30 > n || v.getUint32(local, true) !== 0x04034b50) throw new Error("damaged zip");
+    const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+    if (start + compSize > n) throw new Error("damaged zip");
+    out.push({ name, method, crc, compSize, size, start });
+    q += 46 + nl + xl + cl;
+  }
+  return out;
+}
+/** The raw bytes of one zip entry as stored in the file (still squeezed if its method is 8). */
+export const zipRaw = (bytes, entry) => bytes.subarray(entry.start, entry.start + entry.compSize);
+/** True when the unpacked bytes match the checksum the zip recorded for them. */
+export const zipIntact = (entry, plain) => plain.length === entry.size && crc32(plain) === entry.crc;
+
+/** Two saved catches are the same fish when the time, species, length and ball size in the photo all match. */
+export function catchKey(c) {
+  return [c.when, c.species, Number(c.lengthMm).toFixed(3), c.ballPx, c.ball ?? "", Number(c.ballMm).toFixed(2)].join("|");
+}
+const THUMB_OK = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+/**
+ * Clean one catch read from a backup file. A backup is just a file someone picked, so nothing in it is trusted:
+ * only the fields the app knows are kept, each checked, and the small picture must be image data, never a web address.
+ * Returns null when it isn't a usable catch.
+ */
+export function cleanCatch(o) {
+  if (!o || typeof o !== "object") return null;
+  const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null), text = (x, max) => (typeof x === "string" ? x.slice(0, max) : "");
+  const lengthMm = num(o.lengthMm), ballMm = cleanBallMm(o.ballMm), when = text(o.when, 16), species = text(o.species, 60).trim();
+  if (lengthMm == null || lengthMm <= 0 || lengthMm > 10000 || ballMm == null || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(when) || !species) return null;
+  const lat = num(o.lat), lon = num(o.lon), spot = lat != null && lon != null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+  return {
+    when, species, notes: text(o.notes, 2000), lengthMm, pmMm: Math.max(0, num(o.pmMm) ?? 0),
+    lengthType: o.lengthType === "fork" ? "fork" : "total", units: o.units === "cm" ? "cm" : "in",
+    ball: cleanBallNumber(o.ball), ballMm, ballPx: Math.max(0, Math.round(num(o.ballPx) ?? 0)), fit: o.fit === "auto" ? "auto" : "hand",
+    f35: num(o.f35) != null && o.f35 > 0 && o.f35 < 2000 ? o.f35 : null,
+    thumb: typeof o.thumb === "string" && o.thumb.length < 400000 && THUMB_OK.test(o.thumb) ? o.thumb : "",
+    lat: spot ? lat : null, lon: spot ? lon : null,
+  };
+}
+/** Does this start like a JPEG picture? */
+export const looksJpeg = (b) => b.length > 3 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF;
+/**
+ * Bring ball sizes in from a backup without undoing anything typed on this phone: a ball this phone doesn't have is added,
+ * a ball still at the untouched starting size takes the backup's size, and every other ball stays as it is.
+ * Returns {balls, changed}.
+ */
+export function mergeBalls(mine, theirs) {
+  const out = cleanBalls(mine).map((b) => ({ ...b }));
+  let changed = 0;
+  if (!Array.isArray(theirs) || !theirs.length) return { balls: out, changed };
+  for (const t of cleanBalls(theirs)) {
+    const have = out.find((b) => b.n === t.n);
+    if (!have) { out.push({ ...t }); changed++; }
+    else if (have.mm === DEFAULT_BALL_MM && t.mm !== DEFAULT_BALL_MM) { have.mm = t.mm; changed++; }
+  }
+  out.sort((a, b) => a.n - b.n);
+  return { balls: out, changed };
+}
+/** The backup's file name, dated so a newer one never overwrites an older one. */
+export function backupName(d = new Date()) {
+  const p = (x) => String(x).padStart(2, "0");
+  return `liars-ruler-backup-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.zip`;
+}
+/** A readable, unique name for a catch's card picture inside the backup. */
+export function backupCardName(i, c) {
+  return `cards/${String(i + 1).padStart(3, "0")}-${String(c.when).slice(0, 10)}-${cardName(c.species, c.lengthMm, c.units).replace(/^liars-ruler-/, "")}.jpg`;
+}

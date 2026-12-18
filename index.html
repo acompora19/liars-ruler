@@ -217,6 +217,15 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
       <ul class="catches" id="catches"></ul>
       <p class="empty" id="logEmpty">Measure a fish and save it. It shows up here.</p>
     </div>
+    <div class="plate">
+      <span class="label">Safekeeping</span>
+      <h2>Back up the log</h2>
+      <p class="hint">Your catches live in this app on this phone and nowhere else. A backup is one file with every catch and its card. Save it to Files or iCloud Drive. You can load it back here, or on another phone or a computer.</p>
+      <p id="backupState"></p>
+      <div class="row"><button class="btn go" id="backupBtn" type="button">Back up my log</button><button class="btn quiet" id="restoreBtn" type="button">Load a backup</button></div>
+      <input id="restoreFile" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
+      <p class="hint">Loading a backup only adds catches that aren't here yet. It never removes or replaces anything.</p>
+    </div>
   </section>
 
   <section class="view" id="v-tips" hidden>
@@ -371,9 +380,9 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <div id="toast" role="status" hidden></div>
 
 <script type="module">
-import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, fitCircle, fitErrFor, fmtLength, cameraDistanceMm, focal35FromPhoto, focalPx, lensFactor, locateBall, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize } from "./ruler-core.js";
+import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, fitCircle, fitErrFor, fmtLength, cameraDistanceMm, focal35FromPhoto, focalPx, lensFactor, locateBall, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize, zipStore, zipList, zipRaw, zipIntact, catchKey, cleanCatch, looksJpeg, mergeBalls, backupName, backupCardName } from "./ruler-core.js";
 
-const VERSION = "lr-v9"; // keep in step with sw.js
+const VERSION = "lr-v10"; // keep in step with sw.js
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -1065,6 +1074,7 @@ async function renderLog() {
   const top = all.slice().sort((a, b) => b.lengthMm - a.lengthMm)[0];
   $("bestPlate").hidden = !top;
   if (top) { $("bestLen").textContent = fmtLength(top.lengthMm, S.units); $("bestWhat").textContent = `${top.species}, ${fmtDay(top.when)}`; }
+  paintBackup(all);
 }
 const det = { id: null, file: null, url: "", armed: false };
 async function openDetail(id) {
@@ -1094,6 +1104,126 @@ $("dDelete").addEventListener("click", async () => {
   closeDetail();
 });
 
+/* ---------- backup and restore: the whole log as one zip file, no accounts and no signal needed ---------- */
+const bk = { file: null, url: "", sig: "", count: 0, maxId: 0, working: false };
+let logSig = "";
+function backupInfo() { try { const b = JSON.parse(localStorage.getItem("lr.backup") || "null"); return b && typeof b === "object" ? b : null; } catch { return null; } }
+function paintBackup(all) {
+  logSig = all.map((c) => c.id).sort((a, b) => a - b).join(",");
+  const info = backupInfo(), n = all.length, fresh = info ? all.filter((c) => c.id > (info.maxId || 0)).length : n;
+  const day = info && info.when ? fmtDay(String(info.when).slice(0, 16)) : "";
+  let line;
+  if (!n) line = "Nothing to back up yet.";
+  else if (!info) line = `Not backed up yet: ${n} catch${n === 1 ? "" : "es"}.`;
+  else if (!fresh) line = `Backed up ${day}. Every catch is in it.`;
+  else line = `Last backup ${day}. ${fresh} catch${fresh === 1 ? " since then isn't" : "es since then aren't"} in it.`;
+  $("backupState").textContent = line;
+  $("backupBtn").disabled = !n || bk.working;
+  $("backupBtn").textContent = bk.file && bk.sig === logSig && n ? "Save the backup file" : "Back up my log";
+}
+async function buildBackup() {
+  const all = await store.list(); all.sort((a, b) => a.id - b.id);
+  const enc = new TextEncoder(), files = [], rows = [];
+  for (let i = 0; i < all.length; i++) {
+    const { id, ...meta } = all[i], rec = await store.get(id);
+    let card = null;
+    if (rec && rec.card && rec.card.buf) { card = backupCardName(i, meta); files.push({ name: card, bytes: new Uint8Array(rec.card.buf) }); }
+    rows.push({ ...meta, card });
+  }
+  const doc = { app: "liars-ruler", format: 1, made: new Date().toISOString(), version: VERSION, settings: { balls: S.balls, units: S.units, lengthType: S.lengthType }, catches: rows };
+  const note = "This is a Liar's Ruler backup.\r\n\r\nThe cards folder holds every catch card as a normal picture.\r\nbackup.json holds the details of each catch.\r\n\r\nTo load it back into the app: open Liar's Ruler, go to Log, tap Load a backup and pick this zip file.\r\nLoading only adds catches that aren't there yet.\r\n";
+  files.unshift({ name: "backup.json", bytes: enc.encode(JSON.stringify(doc)) }, { name: "READ ME.txt", bytes: enc.encode(note) });
+  bk.file = new File(zipStore(files), backupName(), { type: "application/zip" });
+  bk.sig = all.map((c) => c.id).join(","); bk.count = all.length; bk.maxId = all.length ? all[all.length - 1].id : 0;
+}
+function backupDone() {
+  try { localStorage.setItem("lr.backup", JSON.stringify({ when: nowLocal(), count: bk.count, maxId: bk.maxId })); } catch {}
+  const n = bk.count; bk.file = null; bk.sig = "";
+  renderLog(); toast(`Backup made: ${n} catch${n === 1 ? "" : "es"}. Keep the file in Files or iCloud Drive.`, 5200);
+}
+// Hands the finished file to the phone's share sheet (Save to Files), or downloads it on a computer.
+// The share sheet only opens straight from a tap, so nothing slow may happen between the tap and this call.
+function deliverBackup() {
+  const f = bk.file; if (!f) return;
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    navigator.share({ files: [f], title: "Liar's Ruler backup" }).then(backupDone, (err) => {
+      if (err && err.name === "AbortError") toast("Backup not saved. Tap Save the backup file to try again.", 4200);
+      else if (err && err.name === "NotAllowedError") toast("Backup is ready. Tap Save the backup file.", 4200);
+      else downloadBackup();
+      renderLog();
+    });
+  } else downloadBackup();
+}
+function downloadBackup() {
+  const f = bk.file; if (!f) return;
+  if (bk.url) URL.revokeObjectURL(bk.url);
+  bk.url = URL.createObjectURL(f);
+  const a = document.createElement("a"); a.href = bk.url; a.download = f.name; document.body.append(a); a.click(); a.remove();
+  backupDone();
+}
+$("backupBtn").addEventListener("click", async () => {
+  if (bk.working) return;
+  if (bk.file && bk.sig === logSig) { deliverBackup(); return; }
+  bk.working = true; $("backupBtn").disabled = true; busy("Packing your log…");
+  try { await buildBackup(); }
+  catch (err) { console.error(err); bk.file = null; toast("Couldn't make the backup. Your phone may be out of storage."); }
+  finally { bk.working = false; busy(""); }
+  await renderLog();
+  if (bk.file) deliverBackup();
+});
+async function unpack(bytes, entry) {
+  let plain = null;
+  if (entry.method === 0) plain = zipRaw(bytes, entry);
+  else if (entry.method === 8 && typeof DecompressionStream === "function") {
+    try { plain = new Uint8Array(await new Response(new Blob([zipRaw(bytes, entry)]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer()); } catch { plain = null; }
+  }
+  return plain && zipIntact(entry, plain) ? plain : null;
+}
+async function restoreFrom(file) {
+  const NOT = "That file isn't a Liar's Ruler backup. Pick the zip file the app made.";
+  busy("Reading the backup…");
+  try {
+    if (!file || file.size < 22 || file.size > 1.5e9) { toast(NOT, 4200); return; }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let list, doc = null;
+    try { list = zipList(bytes); } catch { toast(NOT, 4200); return; }
+    const find = (name) => list.find((e) => e.name === name) || list.find((e) => e.name.endsWith("/" + name));
+    const je = find("backup.json"), jb = je ? await unpack(bytes, je) : null;
+    try { doc = jb ? JSON.parse(new TextDecoder().decode(jb)) : null; } catch { doc = null; }
+    if (!doc || doc.app !== "liars-ruler" || !Array.isArray(doc.catches)) { toast(je && !jb ? "That backup file is damaged and can't be read." : NOT, 4200); return; }
+    const have = new Set((await store.list()).map(catchKey)), inFile = new Set();
+    let added = 0, dup = 0, bad = 0, bare = 0;
+    for (const row of doc.catches) {
+      const c = cleanCatch(row); if (!c) { bad++; continue; }
+      const key = catchKey(c); inFile.add(key);
+      if (have.has(key)) { dup++; continue; }
+      let card = null;
+      const e = row && typeof row.card === "string" ? find(row.card) : null, b = e ? await unpack(bytes, e) : null;
+      if (b && looksJpeg(b)) card = { buf: b.slice().buffer, type: "image/jpeg" }; else bare++;
+      await store.add(c, card); have.add(key); added++;
+    }
+    const mb = mergeBalls(S.balls, doc.settings && doc.settings.balls);
+    if (mb.changed) { S.balls = mb.balls; saveSettings(); renderBalls(); paintBallChips(); }
+    const now = await store.list();
+    // If everything on this phone is in that file, the file is this phone's backup too.
+    let made = new Date(doc.made); if (isNaN(made) || made > new Date()) made = new Date();
+    made.setMinutes(made.getMinutes() - made.getTimezoneOffset());
+    if (now.length && now.every((c) => inFile.has(catchKey(c))) && !bare) { try { localStorage.setItem("lr.backup", JSON.stringify({ when: made.toISOString().slice(0, 16), count: now.length, maxId: Math.max(...now.map((c) => c.id)) })); } catch {} }
+    bk.file = null; bk.sig = "";
+    await renderLog();
+    const s = (k) => (k === 1 ? "" : "es"), bits = [];
+    bits.push(added ? `Added ${added} catch${s(added)} from the backup.` : "Nothing new in that backup.");
+    if (dup) bits.push(`${dup} ${dup === 1 ? "was" : "were"} already here.`);
+    if (bare) bits.push(`${bare} came without ${bare === 1 ? "its card picture" : "their card pictures"}.`);
+    if (bad) bits.push(`${bad} couldn't be read.`);
+    if (mb.changed) bits.push("Ball sizes were filled in too.");
+    toast(bits.join(" "), 6000);
+  } catch (err) { console.error(err); toast("Couldn't load that backup. Your phone may be out of storage."); renderLog(); }
+  finally { busy(""); }
+}
+$("restoreBtn").addEventListener("click", () => { $("restoreFile").value = ""; $("restoreFile").click(); });
+$("restoreFile").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) restoreFrom(f); });
+
 /* ---------- start ---------- */
 // A ball's NFC tag opens the app with ?ball=N on the address. Pick that ball, then tidy the address.
 let askBall = null;
@@ -1117,7 +1247,7 @@ if (isIOS && !isInstalled) $("safariNote").hidden = false;
 paintFacts();
 show(S.tipsSeen ? "measure" : "tips");
 readTag();
-window.LR = { ed, S, store, toScreen, toImage, currentCircle, currentMeasure, snapBall, VERSION };
+window.LR = { ed, S, store, toScreen, toImage, currentCircle, currentMeasure, snapBall, restoreFrom, bk, VERSION };
 // Save the app onto the phone right away, keep checking until every file is there, then say so once.
 // The Home Screen app has its own storage, so this has to happen there (with signal) before it can open offline.
 async function settleOffline() {
@@ -1130,7 +1260,8 @@ async function settleOffline() {
       const st = await ensureOffline();
       if (!(st && st.ready)) continue;
       let told = null; try { told = localStorage.getItem("lr.offline"); } catch {}
-      if (!told && !ed.open) { toast("Saved on this phone. It works with no signal now.", 4500); try { localStorage.setItem("lr.offline", "1"); } catch {} }
+      if (!told && (ed.open || !$("toast").hidden || !$("busy").hidden)) continue;   // don't talk over another message; say it a moment later
+      if (!told) { toast("Saved on this phone. It works with no signal now.", 4500); try { localStorage.setItem("lr.offline", "1"); } catch {} }
       return;
     }
   } catch {}
