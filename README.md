@@ -24,7 +24,7 @@ The usual shot is the grip-and-grin: whoever caught the fish holds it up with th
 1. Hold the fish side-on to the camera, level and as straight as you can.
 2. Hold the ball beside the fish, just under its belly or over its back, the same distance from the camera. Not on the side facing the camera: there its middle sits an inch or more in front of the fish.
 3. Keep fingers off the ball's edge. Let it hang from its cord, or pinch it from behind, so most of its outline shows. If a hand hides part of it, use "Tap the edge" and tap only the parts you can see.
-4. Step back and use the 2× lens, phone at the fish's height, aimed square at its middle.
+4. Back up as far as you can, then zoom until the fish fills the picture (1× in a small boat, 2× when there's room). Phone at the fish's height, aimed square at its middle. The ball can look small; the auto fit works on the original photo and is fine down to about 60 pixels across.
 5. Get the whole fish and the whole ball in frame.
 
 A fish in the net or on the deck works too: lay the ball touching it and shoot from straight above.
@@ -121,6 +121,8 @@ What's known as of Dec 16, 2026. All of it comes from user reports on the web. N
 - `hardware/`: print guide for the Bobber ball. The design scripts (`bobber.py`, `nfcball.py`) still need copying in from the 3D Print project.
 
 ## Checked on the iPhone
+
+- Dec 18, 2026 (v6): a 45 in desk edge read **46.9 in** (4.2% long) at 1× from about 5.4 ft, with the ball on the desktop roughly 3 in behind the edge being measured (about 1.5% per inch at that distance). The app also warned that the ball was too small at 91 px across; that warning dated from hand fitting and was wrong for an auto fit. v7 only warns when the ball is under about 60 px across on the original photo.
 
 - Dec 18, 2026 (v5): a 13.5 in ledge read **13.5 in** with the ball sitting on the ledge at the same distance as the edge being measured, shot at 1× from about 4 ft. The photo's lens info came through ("26 mm lens"), which it had not on v4; v5 added reading it from non-JPEG photos.
 

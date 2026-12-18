@@ -359,7 +359,7 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
     <li><span>Hold the fish <strong>side-on to the camera</strong>, level and as straight as you can.</span></li>
     <li><span>Hold the ball <strong>beside the fish</strong>, just under its belly or over its back, the same distance from the camera. Not on the side facing the camera.</span></li>
     <li><span>Keep <strong>fingers off the ball's edge</strong>. Let it hang from its cord or pinch it from behind, so most of its round outline shows.</span></li>
-    <li><span>Whoever takes the photo: <strong>step back and use the 2× lens</strong>, phone at the fish's height, aimed square at its middle. Skip the 0.5× wide lens; it bends straight lines near the edges.</span></li>
+    <li><span>Whoever takes the photo: <strong>back up as far as you can, then zoom until the fish fills the picture</strong>. Phone at the fish's height, aimed square at its middle. The ball can look small; the app finds it. Skip the 0.5× wide lens.</span></li>
     <li><span>Get the <strong>whole fish and the whole ball in frame</strong>, with the fish filling most of it.</span></li>
     <li><span>Fish in the net or on the deck instead? <strong>Lay the ball touching it</strong> and shoot from straight above.</span></li>
   </ol>
@@ -373,7 +373,7 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <script type="module">
 import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, findBall, fitBallRim, fitCircle, fitErrFor, fmtLength, cameraDistanceMm, focal35FromPhoto, focalPx, lensFactor, rimPoints, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize } from "./ruler-core.js";
 
-const VERSION = "lr-v6"; // keep in step with sw.js
+const VERSION = "lr-v7"; // keep in step with sw.js
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -610,6 +610,9 @@ const toScreen = (p) => ({ x: p.x * ed.view.s + ed.view.tx, y: p.y * ed.view.s +
 const toImage = (x, y) => ({ x: (x - ed.view.tx) / ed.view.s, y: (y - ed.view.ty) / ed.view.s });
 const inImage = (p) => p.x >= 0 && p.y >= 0 && p.x <= ed.img.width && p.y <= ed.img.height;
 const pin = (p) => ({ x: clamp(p.x, 0, ed.img.width), y: clamp(p.y, 0, ed.img.height) });
+// Is the ball too small in the photo to trust? A hand fit is good to about 2 px, so it wants 100 px across.
+// The auto fit reads the original photo to a fraction of a pixel, so it is fine down to about 60 px across there.
+const tooSmall = (c) => !!c && (c.auto ? 2 * c.b * ed.k < 60 : 2 * c.r < 100);
 // The circle in use: the one the app found, unless you've taken over by hand.
 const currentCircle = () => (!ed.manual ? ed.auto : ed.mode === "tap" ? (ed.fit && ed.fit.ok ? ed.fit : null) : ed.circle);
 function currentMeasure() {
@@ -621,6 +624,7 @@ function currentMeasure() {
   const m = measure({ ballMm: curBall().mm, rPx, points: ed.pts, fitErrPx });
   if (!m) return null;
   // The honest range has two parts: how well the circle fits, and the ball not being exactly at the fish's distance.
+  m.small = tooSmall(c);
   m.zAssumed = !lensKnown();
   m.zMm = cameraDistanceMm(curBall().mm, rPx, m.zAssumed ? focalPx(26, ed.img.width, ed.img.height) : ed.lens.f);
   m.pmFitMm = m.pmMm; m.pmMm = Math.hypot(m.pmFitMm, m.mm * POSE_MM / m.zMm);
@@ -643,7 +647,7 @@ const POSE_MM = 25.4; // the ± allows for the ball being this much nearer or fa
 function poseNote(m) {
   const z = m.zMm, far = S.units === "cm" ? `${(z / 1000).toFixed(1)} m` : `${(z / 304.8).toFixed(1)} ft`, guess = m.zAssumed ? " (if shot at 1×)" : "";
   const each = S.units === "cm" ? `a centimeter of ball position is ${(1000 / z).toFixed(1)}%` : `an inch of ball position is ${(2540 / z).toFixed(1)}%`;
-  if (z < 1500) return `Camera only about ${far} from the ball${guess}. From this close, ${each}, so the range is wide. Step back and zoom in for a tighter number.`;
+  if (z < 1500) return `Camera only about ${far} from the ball${guess}. From this close, ${each}, so the range is wide. If there's room, back up and zoom in.`;
   return `Camera about ${far} from the ball${guess}. The ± allows for the ball sitting ${S.units === "cm" ? "2.5 cm" : "an inch"} nearer or farther than the fish.`;
 }
 
@@ -917,9 +921,9 @@ function syncPanel() {
     else if (ed.edge.length >= 3 && ed.fit) hint = ed.fit.message;
     else hint = ed.edge.length ? `${ed.edge.length} down. Tap ${3 - ed.edge.length} more spot${ed.edge.length === 2 ? "" : "s"} around the ball's edge.` : "Tap 3 or more spots around the ball's edge, spread out. Skip any part a hand is covering.";
     $("ballHint").textContent = hint;
-    const px = c ? 2 * (c.auto ? c.b : c.r) : 0, small = c && px < 100 && ed.located;
+    const small = ed.located && tooSmall(c);
     $("ballWarn").hidden = !small;
-    if (small) $("ballWarn").textContent = `The ball is only ${Math.round(px)} pixels across, so this reading will be rough. Next time zoom in with the 2× lens instead of stepping closer.`;
+    if (small) $("ballWarn").textContent = c.auto ? "The ball is tiny in this photo, so this reading will be rough. Next time zoom in until the fish fills the picture." : "The ball is small for fitting by hand, so this reading will be rough. Try Snap to edge, which needs far fewer pixels.";
     $("toFish").disabled = !c || !ed.located;
     $("toFish").textContent = auto ? "Looks right: mark the fish" : "Next: mark the fish";
     $("goManual").hidden = !auto;
@@ -937,7 +941,7 @@ function syncPanel() {
     }
     $("fishNote").hidden = !m; if (m) $("fishNote").textContent = poseNote(m);
     $("fishWarn").hidden = !(m && m.small);
-    if (m && m.small) $("fishWarn").textContent = "The ball is small in this photo, so the range is wide.";
+    if (m && m.small) $("fishWarn").textContent = "The ball is tiny in this photo, so this reading is rough.";
     $("addBend").disabled = n < 2; $("undoPt").disabled = n === 0; $("toSave").disabled = !m;
   }
 }
