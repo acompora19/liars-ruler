@@ -96,8 +96,14 @@ Open the **Weather** tab and pick where you fish: tap **Use where I am now**, ty
 - **Right now.** Temperature, sky, chance of rain, pressure and whether it is rising or falling, and a few plain notes: storms on the way, when the wind builds or eases, which shore the wind is blowing onto.
 - **The next 24 hours**, one card an hour, and **the week ahead**, one line a day with the calmest stretch of daylight.
 - **Sun and moon.** First light, sunrise, sunset, last light, the low-light windows, moon phase, moonrise and moonset, and when the moon is overhead and underfoot.
+- **Barometer.** The pressure now, its trend, and a chart of the last 24 hours and the next 24, with where it's heading.
+- **Compass.** Tap **Turn on the compass** and the dial turns as you turn. With a saved forecast, a red arrow shows which way the wind is blowing and a line says where it's hitting you ("in your face", "from your left").
 
 **With no signal.** Each update saves 10 days back and 16 days ahead on the phone. The app refreshes it whenever it is opened with signal (at most every 3 hours, or every 30 minutes while the Weather tab is open). On the lake it shows the saved forecast and says how old it is. **Update it the last time you have signal before a trip.** A forecast more than three or four days old is a rough guide, and after 16 days it runs out. Sun and moon are worked out on the phone and never run out.
+
+**The barometer is the forecast's, not the phone's.** An iPhone has a pressure sensor, but only App Store apps can read it; a web app like this one can't. So the barometer shows the saved forecast's pressure for your spot. It works with no signal, and it's good for the trend over a day, but it won't show a change the forecast missed, and it gets less reliable as the saved forecast ages. A true live barometer would mean a native app.
+
+**The compass is the phone's own.** It reads the phone's compass directly, so it needs no signal and no forecast. The iPhone asks permission the first time you turn it on in each session. Hold the phone flat, away from the motor, the tackle box and anything steel. A phone compass can be several degrees off map north, which is fine for wind and shorelines and not for navigating. It turns itself off when you leave the Weather tab.
 
 **What leaves the phone.** Nothing, until you pick a spot. After that the app asks [Open-Meteo](https://open-meteo.com), a free weather service with no account or key, for the forecast at that spot rounded to two decimal places (under a mile). Typing a town sends that name to Open-Meteo's place search. Photos and catches never leave the phone.
 
@@ -207,6 +213,7 @@ What's known as of Dec 16, 2026. All of it comes from user reports on the web. N
 
 - **Weather against the real service.** The workspace the app is built in can't reach Open-Meteo, so the Weather screen has only been run against a made-up forecast in a desktop browser. The request uses the same address and measurement names as the live weather app (Mia's Almanac), with one addition, sea-level pressure; if the service refuses that, the app asks again without it. First real check: pick a spot on the phone and compare the numbers with any weather app.
 - **Weather on the iPhone:** "Use where I am now" (location permission in the Home Screen app), and the photo date being read from a real iPhone photo.
+- **The compass on a real phone.** It has only been run with stand-in compass readings in a desktop browser (iPhone-style and Android-style). On the iPhone, check the permission prompt appears and that north on the dial matches the built-in Compass app.
 
 - **Backup on a real iPhone.** In a desktop browser the whole round trip is tested (back up, load on a clean device, cards byte for byte the same, offline). On the phone, two steps rely on iOS and haven't been tried: the share sheet accepting a zip file, and the file picker offering it back.
 

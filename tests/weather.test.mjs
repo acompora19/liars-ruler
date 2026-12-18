@@ -1,7 +1,7 @@
 // Run with: node tests/weather.test.mjs
 import {
   HOUR, DAY, MIN, sunTimes, lightTimes, moon, moonDay, compass16, compassWord, windOnto, spotKey, forecastUrl, geocodeUrl, cleanSpot, placeToSpot, parseLatLon,
-  packForecast, validPack, hourIndex, hourAt, packEnd, trendWord, trendMeans, isStorm, skyWord, boatLevel, BOAT_WORDS, dayRows, conditionsAt, cleanWx, wxLine,
+  packForecast, validPack, hourIndex, hourAt, packEnd, trendWord, trendMeans, isStorm, skyWord, boatLevel, BOAT_WORDS, dayRows, conditionsAt, cleanWx, wxLine, pressureSeries, headingOf, easeHeading, relWind,
 } from "../weather-core.js";
 import { takenFromPhoto, typicalWeightLb, fmtWeight, cleanCatch } from "../ruler-core.js";
 import { mockForecast } from "./mock-weather.mjs";
@@ -90,6 +90,19 @@ check("compass: 225 is SW and southwest; a southwest wind blows onto the northea
   check("typical weights: 40 in pike about 15 lb, 25 in walleye about 5 lb, 18 in smallmouth about 3 lb", near(typicalWeightLb("Northern pike", 40 * 25.4), 15.1, 0.1) && near(typicalWeightLb("Walleye", 25 * 25.4), 5.15, 0.05) && near(typicalWeightLb("Smallmouth bass", 18 * 25.4), 3.02, 0.05), [typicalWeightLb("Northern pike", 1016), typicalWeightLb("Walleye", 635), typicalWeightLb("Smallmouth bass", 457.2)].map((x) => x.toFixed(2)).join(" "));
   check("no weight for a species without a line, a fork length, or a silly length", typicalWeightLb("Saugeye", 500) === null && typicalWeightLb("Other", 500) === null && typicalWeightLb("Walleye", 500, "fork") === null && typicalWeightLb("Walleye", 50) === null && typicalWeightLb("Walleye", 5000) === null);
   check("weights for show", fmtWeight(4.34) === "4.3 lb" && fmtWeight(15.13) === "15 lb" && fmtWeight(15.13, "cm") === "6.9 kg");
+}
+
+// Barometer and compass
+{
+  const pack = packForecast(mockForecast({ start: "2026-06-14T00:00", days: 26, off: -14400 })), T = (iso) => Date.parse(iso + ":00-04:00");
+  const s = pressureSeries(pack, T("2026-06-24T13:20"));
+  check("barometer: a day back and a day ahead around now, with the changes and what's coming", s.pts.length === 49 && s.now.t === T("2026-06-24T13:00") && s.pts[0].t === T("2026-06-23T13:00") && s.pts[48].t === T("2026-06-25T13:00") && s.lo <= s.now.p && s.hi >= s.now.p && Math.abs(s.d3 - (s.now.p - s.pts[21].p)) < 0.011 && Math.abs(s.d12 - (s.now.p - s.pts[12].p)) < 0.011 && s.low.t > s.now.t && s.high.t > s.now.t && s.low.p <= s.high.p, `${s.lo} to ${s.hi}, now ${s.now.p}, 3 h ${s.d3}, 12 h ${s.d12}`);
+  const edge = pressureSeries(pack, T("2026-06-14T01:10")), last = pressureSeries(pack, packEnd(pack) - 60000);
+  check("barometer at the ends of the forecast: shorter, never invented", edge.pts.length === 26 && edge.d3 === null && edge.d12 === null && last.low === null && last.high === null && pressureSeries(pack, packEnd(pack) + HOUR) === null);
+  check("compass: iPhone heading as is, Android's turned the right way, a turned screen allowed for", headingOf({ webkitCompassHeading: 90 }) === 90 && headingOf({ absolute: true, alpha: 90 }) === 270 && headingOf({ webkitCompassHeading: 350 }, 90) === 80 && headingOf({ alpha: 90 }) === null && headingOf({ webkitCompassHeading: NaN }) === null && headingOf(null) === null);
+  let shown = 350; for (let k = 0; k < 40; k++) shown = easeHeading(shown, 10);
+  check("compass dial eases the short way round and lands exactly", shown === 10 && easeHeading(350, 10) > 350 && easeHeading(10, 350) < 10 && easeHeading(100, 100.2) === 100.2);
+  check("where the wind hits you", relWind(270, 0) === "from your left" && relWind(0, 0) === "in your face" && relWind(180, 0) === "at your back" && relWind(90, 0) === "from your right" && relWind(225, 180) === "on your front right" && relWind(10, 350) === "in your face");
 }
 
 console.log(`\n${ran - failed} of ${ran} checks passed`);

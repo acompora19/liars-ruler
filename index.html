@@ -81,6 +81,10 @@ p{margin:0}
 .pairs{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
 .pair{display:grid}
 .pair b{font-size:1.25rem;font-weight:600;font-variant-numeric:tabular-nums}
+h2.num{font-family:var(--font-body);font-weight:600;font-size:1.55rem;line-height:1.2;font-variant-numeric:tabular-nums}
+.dialwrap{display:grid;justify-items:center}
+.dialwrap svg{width:100%;max-width:270px;height:auto}
+.baro svg{width:100%;height:auto;display:block}
 .spotlist{display:grid;gap:8px}
 .spotlist .btn{justify-content:flex-start;text-align:left;width:100%}
 
@@ -286,6 +290,13 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
       <ul class="wxnotes" id="wxNotes"></ul>
       <p class="hint">The boat call is a rule of thumb for a small open boat, from wind and gusts alone. Big open water gets rough sooner. You're the one looking at the lake.</p>
     </div>
+    <div class="plate" id="wxBaroPlate" hidden>
+      <span class="label">Barometer</span>
+      <h2 class="num" id="wxBaroNow"></h2>
+      <div class="baro" id="wxBaroChart"></div>
+      <p id="wxBaroText"></p>
+      <p class="hint">This is the forecast's pressure for your spot, saved on the phone, so it shows with no signal. A web app can't read the iPhone's own barometer, so it won't show a change the forecast missed.</p>
+    </div>
     <div class="plate" id="wxHoursPlate" hidden>
       <span class="label">Hour by hour</span>
       <h2>The next 24 hours</h2>
@@ -306,6 +317,15 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
       <p id="wxMoon"></p>
       <p id="wxTomorrow" class="facts"></p>
       <p class="hint">Sun and moon are worked out on the phone, so they're right with no signal. Old solunar tables call the hour around moon overhead and underfoot the best of the day. That's tradition, not something that has been proven.</p>
+    </div>
+    <div class="plate" id="cmpPlate">
+      <span class="label">Compass</span>
+      <h2 class="num" id="cmpFace">Which way am I facing?</h2>
+      <div class="dialwrap" id="cmpDial" hidden></div>
+      <p id="cmpWind" hidden></p>
+      <p class="hint stale" id="cmpMsg" hidden></p>
+      <p class="hint" id="cmpHint">Works with no signal. Hold the phone flat and the dial turns as you turn. With a saved forecast, a red arrow shows which way the wind is blowing.</p>
+      <button class="btn" id="cmpBtn" type="button">Turn on the compass</button>
     </div>
   </section>
 
@@ -463,9 +483,9 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 
 <script type="module">
 import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, fitCircle, fitErrFor, fmtLength, cameraDistanceMm, focal35FromPhoto, focalPx, lensFactor, locateBall, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize, zipStore, zipList, zipRaw, zipIntact, catchKey, cleanCatch, looksJpeg, mergeBalls, backupName, backupCardName, takenFromPhoto, typicalWeightLb, fmtWeight } from "./ruler-core.js";
-import { MIN, HOUR, DAY, lightTimes, moon, moonDay, compass16, windOnto, spotKey, forecastUrl, geocodeUrl, cleanSpot, placeToSpot, parseLatLon, packForecast, validPack, hourIndex, hourAt, packEnd, trendWord, trendMeans, isStorm, skyWord, boatLevel, BOAT_WORDS, dayRows, conditionsAt, wxLine } from "./weather-core.js";
+import { MIN, HOUR, DAY, lightTimes, moon, moonDay, compass16, windOnto, spotKey, forecastUrl, geocodeUrl, cleanSpot, placeToSpot, parseLatLon, packForecast, validPack, hourIndex, hourAt, packEnd, trendWord, trendMeans, isStorm, skyWord, boatLevel, BOAT_WORDS, dayRows, conditionsAt, wxLine, pressureSeries, headingOf, easeHeading, relWind, compassWord } from "./weather-core.js";
 
-const VERSION = "lr-v11"; // keep in step with sw.js
+const VERSION = "lr-v12"; // keep in step with sw.js
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -533,6 +553,7 @@ function show(view) {
   document.querySelectorAll(".nav button").forEach((b) => { if (b.dataset.view === view) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   if (view === "log" || view === "measure") renderLog();
   if (view === "settings") paintOffline();
+  if (view !== "weather" && cmp.on) stopCompass();
   if (view === "weather") { wx.picking = false; renderWeather(); if (S.spot) { const c = wxLoad(spotKey(S.spot)); if (!c || Date.now() - c.fetched > 30 * MIN) refreshWeather(true); } }
   window.scrollTo(0, 0);
 }
@@ -1266,12 +1287,15 @@ function renderWeather() {
     }
   }
   $("wxNowPlate").hidden = !live; $("wxHoursPlate").hidden = !live; $("wxDaysPlate").hidden = !live; $("wxSunPlate").hidden = !show;
+  if (!live) $("wxBaroPlate").hidden = true;
+  if (cmp.on) { buildDial(); paintCompass(); }
   if (live) {
     const h = hourAt(pack, i), lv = boatLevel(h);
     $("wxNowLabel").textContent = now - cache.fetched < 90 * MIN ? `Right now · ${hourName(h.t, off)}` : `Forecast for now · ${hourName(h.t, off)}`;
     $("wxBoat").className = "boat l" + lv; $("wxBoatWord").textContent = BOAT_WORDS[lv]; $("wxBoatWind").textContent = windText(h) + (isStorm(h.code) ? " · thunderstorm" : "");
     $("wxSky").textContent = [`${h.temp}°F${h.feels != null && Math.abs(h.feels - h.temp) >= 3 ? `, feels ${h.feels}` : ""}`, skyWord(h.code, h.cloud), h.pop != null ? `${h.pop}% chance of rain` : "", h.uv >= 6 ? `UV ${h.uv}, strong sun` : ""].filter(Boolean).join(" · ");
     $("wxPres").textContent = h.pres != null ? `Pressure ${h.pres.toFixed(2)} in${pack.sea ? "" : " (not corrected to sea level)"}${h.d3 != null ? `, ${trendWord(h.d3)}. ${trendMeans(h.d3)}` : "."}` : "";
+    paintBarometer(pack, now, off);
     // notes: storms first, then what the wind does next, then where it's pushing
     const notes = $("wxNotes"); notes.innerHTML = "";
     const ahead = []; for (let k = i; k < Math.min(pack.n, i + 24); k++) { const x = hourAt(pack, k); if (x.temp != null) ahead.push(x); }
@@ -1384,6 +1408,103 @@ async function findPlace() {
 }
 $("wxFind").addEventListener("click", findPlace);
 $("wxQ").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); findPlace(); } });
+
+/* ---------- barometer chart and live compass ---------- */
+const SVGNS = "http://www.w3.org/2000/svg";
+function sv(tag, attrs, text) { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
+// A day back and a day ahead of pressure from the saved forecast: solid line for what's behind, dashed for what's forecast.
+function paintBarometer(pack, now, off) {
+  const s = pressureSeries(pack, now), plate = $("wxBaroPlate");
+  plate.hidden = !s || s.pts.length < 4;
+  if (plate.hidden) return;
+  $("wxBaroNow").textContent = `${s.now.p.toFixed(2)} in${s.d3 != null ? ", " + trendWord(s.d3) : ""}`;
+  const W = 320, H = 132, L = 40, Rt = 8, T = 10, B = 24, span = Math.max(0.3, s.hi - s.lo + 0.06), mid = (s.hi + s.lo) / 2, y0 = mid - span / 2;
+  const t0 = s.pts[0].t, t1 = s.pts[s.pts.length - 1].t, X = (t) => L + ((t - t0) / Math.max(1, t1 - t0)) * (W - L - Rt), Y = (p) => T + (1 - (p - y0) / span) * (H - T - B);
+  const line = (pts) => pts.map((q) => `${X(q.t).toFixed(1)},${Y(q.p).toFixed(1)}`).join(" ");
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Pressure from ${hourName(t0, off)} yesterday to ${hourName(t1, off)} tomorrow. Now ${s.now.p.toFixed(2)} inches.` });
+  const txt = { "font-family": "Courier Prime, Courier New, monospace", "font-size": 10, fill: "var(--muted)" };
+  for (const p of [s.hi, s.lo]) { if (s.hi - s.lo < 0.02 && p === s.lo) continue; svg.append(sv("line", { x1: L, x2: W - Rt, y1: Y(p), y2: Y(p), stroke: "var(--rule)", "stroke-width": 1 }), sv("text", { ...txt, x: L - 5, y: Y(p) + 3.5, "text-anchor": "end" }, p.toFixed(2))); }
+  svg.append(sv("line", { x1: X(s.now.t), x2: X(s.now.t), y1: T, y2: H - B, stroke: "var(--muted)", "stroke-width": 1, "stroke-dasharray": "2 3" }));
+  svg.append(sv("polyline", { points: line(s.pts.filter((q) => q.t <= s.now.t)), fill: "none", stroke: "var(--ink)", "stroke-width": 2.4, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  svg.append(sv("polyline", { points: line(s.pts.filter((q) => q.t >= s.now.t)), fill: "none", stroke: "var(--ink)", "stroke-width": 2, "stroke-dasharray": "5 4", "stroke-linejoin": "round" }));
+  svg.append(sv("circle", { cx: X(s.now.t), cy: Y(s.now.p), r: 4.5, fill: "var(--yellow)", stroke: "var(--ink)", "stroke-width": 1.6 }));
+  if (s.now.t - t0 > 6 * HOUR) svg.append(sv("text", { ...txt, x: L, y: H - 7, "text-anchor": "start" }, `${Math.round((s.now.t - t0) / HOUR)} h ago`));
+  svg.append(sv("text", { ...txt, x: X(s.now.t), y: H - 7, "text-anchor": "middle" }, "now"));
+  if (t1 - s.now.t > 6 * HOUR) svg.append(sv("text", { ...txt, x: W - Rt, y: H - 7, "text-anchor": "end" }, `+${Math.round((t1 - s.now.t) / HOUR)} h`));
+  const box = $("wxBaroChart"); box.innerHTML = ""; box.append(svg);
+  const bits = [];
+  if (s.d12 != null) bits.push(Math.abs(s.d12) < 0.02 ? "Flat over the last 12 hours." : `${s.d12 > 0 ? "Up" : "Down"} ${Math.abs(s.d12).toFixed(2)} in over the last 12 hours.`);
+  if (s.low && s.high) {
+    const drop = s.now.p - s.low.p, rise = s.high.p - s.now.p, tom = (t) => (midnightAt(t, off) === midnightAt(now, off) ? "" : " tomorrow");
+    if (drop < 0.03 && rise < 0.03) bits.push("Holding steady for the next day.");
+    else if (drop >= rise) bits.push(`Heading down to about ${s.low.p.toFixed(2)} in by ${hourName(s.low.t, off)}${tom(s.low.t)}.`);
+    else bits.push(`Heading up to about ${s.high.p.toFixed(2)} in by ${hourName(s.high.t, off)}${tom(s.high.t)}.`);
+  }
+  $("wxBaroText").textContent = bits.join(" ");
+}
+const cmp = { on: false, heading: null, shown: null, acc: null, raf: 0, timer: 0 };
+// The wind for this hour from the saved forecast, if there is one.
+function windNow() {
+  const c = S.spot ? wxLoad(spotKey(S.spot)) : null; if (!c) return null;
+  const i = hourIndex(c.pack, Date.now()), h = i >= 0 ? hourAt(c.pack, i) : null;
+  return h && h.wind != null && h.dir != null ? h : null;
+}
+function buildDial() {
+  const R = 56, K = Math.PI / 180, pt = (deg, r) => [(r * Math.sin(deg * K)).toFixed(1), (-r * Math.cos(deg * K)).toFixed(1)];
+  const svg = sv("svg", { viewBox: "-72 -78 144 152", role: "img", "aria-label": "Compass that turns with the phone" });
+  svg.append(sv("path", { d: "M0,-59 L7,-75 L-7,-75 Z", fill: "var(--yellow)", stroke: "var(--ink)", "stroke-width": 1.2 }), sv("circle", { r: R, fill: "var(--canvas)", stroke: "var(--ink)", "stroke-width": 2 }));
+  const g = sv("g", { id: "cmpG" });
+  for (let a = 0; a < 360; a += 15) { const [x1, y1] = pt(a, R), [x2, y2] = pt(a, R - (a % 90 === 0 ? 9 : a % 45 === 0 ? 6 : 3)); g.append(sv("line", { x1, y1, x2, y2, stroke: "var(--muted)", "stroke-width": a % 45 === 0 ? 1.6 : 1 })); }
+  for (const [l, a] of [["N", 0], ["E", 90], ["S", 180], ["W", 270]]) { const [x, y] = pt(a, R - 18); g.append(sv("text", { x, y, "text-anchor": "middle", "dominant-baseline": "central", transform: `rotate(${a} ${x} ${y})`, "font-family": "Courier Prime, Courier New, monospace", "font-size": l === "N" ? 16 : 12, "font-weight": 700, fill: "var(--ink)" }, l)); }
+  const w = windNow();
+  if (w && w.wind >= 1) {
+    const to = w.dir + 180, [ax, ay] = pt(w.dir, R - 30), [bx, by] = pt(to, R - 34), [hx, hy] = pt(to, R - 30);
+    g.append(sv("line", { x1: ax, y1: ay, x2: bx, y2: by, stroke: "var(--red)", "stroke-width": 3, "stroke-linecap": "round" }));
+    const head = sv("g", { transform: `translate(${hx},${hy}) rotate(${to % 360})` }); head.append(sv("path", { d: "M0,-9 L7,4 L-7,4 Z", fill: "var(--red)" })); g.append(head);
+  }
+  svg.append(g, sv("circle", { r: 4, fill: "var(--ink)" }));
+  const box = $("cmpDial"); box.innerHTML = ""; box.append(svg);
+}
+function paintCompass() {
+  const g = $("cmpG"); if (!g || cmp.shown == null) return;
+  g.setAttribute("transform", `rotate(${(-cmp.shown).toFixed(1)})`);
+  const hd = Math.round(cmp.shown) % 360, w = windNow();
+  $("cmpFace").textContent = `Facing ${compassWord(hd)}, ${hd}°`;
+  $("cmpWind").hidden = false;
+  $("cmpWind").textContent = !w ? "No saved wind for this hour, so the dial shows directions only." : w.wind < 1 ? "The wind is calm right now." : `Wind ${compass16(w.dir)} ${w.wind} mph, ${relWind(w.dir, hd)}.`;
+  const unsure = typeof cmp.acc === "number" && (cmp.acc < 0 || cmp.acc > 25);
+  $("cmpMsg").hidden = !unsure; if (unsure) $("cmpMsg").textContent = "The compass is unsure of itself. Move the phone in a figure 8, away from the motor and anything steel.";
+}
+function onOrient(e) {
+  const h = headingOf(e, screen.orientation ? screen.orientation.angle : 0); if (h == null) return;
+  cmp.heading = h; cmp.acc = typeof e.webkitCompassAccuracy === "number" ? e.webkitCompassAccuracy : null;
+  if (cmp.shown == null) cmp.shown = h;
+  if (!cmp.raf) cmp.raf = requestAnimationFrame(turnDial);
+}
+// Ease the dial toward the latest heading and keep going until it gets there.
+function turnDial() {
+  cmp.raf = 0; if (cmp.heading == null || cmp.shown == null) return;
+  cmp.shown = easeHeading(cmp.shown, cmp.heading); paintCompass();
+  if (cmp.shown !== cmp.heading) cmp.raf = requestAnimationFrame(turnDial);
+}
+function stopCompass(msg = "") {
+  removeEventListener("deviceorientationabsolute", onOrient); removeEventListener("deviceorientation", onOrient);
+  clearTimeout(cmp.timer); cancelAnimationFrame(cmp.raf); Object.assign(cmp, { on: false, heading: null, shown: null, acc: null, raf: 0 });
+  $("cmpDial").hidden = true; $("cmpWind").hidden = true; $("cmpHint").hidden = false; $("cmpBtn").textContent = "Turn on the compass"; $("cmpFace").textContent = "Which way am I facing?";
+  $("cmpMsg").hidden = !msg; $("cmpMsg").textContent = msg;
+}
+async function startCompass() {
+  const NO = "The phone didn't allow the compass. Close the app, open it again, tap the button and choose Allow.";
+  if (typeof DeviceOrientationEvent === "undefined") { stopCompass("This device has no compass the app can read."); return; }
+  try { if (typeof DeviceOrientationEvent.requestPermission === "function" && (await DeviceOrientationEvent.requestPermission()) !== "granted") { stopCompass(NO); return; } }
+  catch { stopCompass(NO); return; }
+  addEventListener("deviceorientationabsolute", onOrient); addEventListener("deviceorientation", onOrient);
+  cmp.on = true; buildDial();
+  $("cmpDial").hidden = false; $("cmpHint").hidden = true; $("cmpMsg").hidden = true; $("cmpBtn").textContent = "Turn off the compass"; $("cmpFace").textContent = "Finding north…";
+  clearTimeout(cmp.timer);
+  cmp.timer = setTimeout(() => { if (cmp.on && cmp.heading == null) stopCompass("This device isn't reporting a compass heading. Most computers and some tablets have no compass."); }, 4000);
+}
+$("cmpBtn").addEventListener("click", () => { if (cmp.on) stopCompass(); else startCompass(); });
 
 /* ---------- backup and restore: the whole log as one zip file, no accounts and no signal needed ---------- */
 const bk = { file: null, url: "", sig: "", count: 0, maxId: 0, working: false };
@@ -1528,7 +1649,7 @@ if (isIOS && !isInstalled) $("safariNote").hidden = false;
 paintFacts();
 show(S.tipsSeen ? "measure" : "tips");
 readTag();
-window.LR = { ed, S, store, toScreen, toImage, currentCircle, currentMeasure, snapBall, restoreFrom, bk, wx, wxLoad, renderWeather, refreshWeather, VERSION };
+window.LR = { ed, S, store, toScreen, toImage, currentCircle, currentMeasure, snapBall, restoreFrom, bk, wx, wxLoad, renderWeather, refreshWeather, cmp, VERSION };
 // Save the app onto the phone right away, keep checking until every file is there, then say so once.
 // The Home Screen app has its own storage, so this has to happen there (with signal) before it can open offline.
 async function settleOffline() {

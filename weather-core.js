@@ -278,3 +278,42 @@ export function wxLine(wx) {
   const sky = skyWord(wx.code, wx.cloud); if (sky) bits.push(sky);
   return bits.join(" · ");
 }
+
+/* ---------- barometer: the saved forecast's pressure, a day back and a day ahead ---------- */
+
+/**
+ * Pressure around a moment, hour by hour, for the barometer's chart. Returns null if the forecast has no pressure for that hour.
+ * {pts: [{t, p}], now: {t, p}, lo, hi, d3, d12 (change over the last 3 and 12 hours), low and high: the extremes still to come}.
+ */
+export function pressureSeries(pack, t, back = 24, ahead = 24) {
+  const i = hourIndex(pack, t);
+  if (i < 0 || pack.pres[i] == null) return null;
+  const pts = [];
+  for (let k = Math.max(0, i - back); k <= Math.min(pack.n - 1, i + ahead); k++) if (pack.pres[k] != null) pts.push({ t: pack.start + k * HOUR, p: pack.pres[k] });
+  const now = { t: pack.start + i * HOUR, p: pack.pres[i] }, ps = pts.map((x) => x.p), later = pts.filter((x) => x.t > now.t);
+  const ago = (h) => (i - h >= 0 && pack.pres[i - h] != null ? round(now.p - pack.pres[i - h], 2) : null);
+  const pick = (cmp) => (later.length ? later.reduce((m, x) => (cmp(x.p, m.p) ? x : m)) : null);
+  return { pts, now, lo: Math.min(...ps), hi: Math.max(...ps), d3: ago(3), d12: ago(12), low: pick((a, b) => a < b), high: pick((a, b) => a > b) };
+}
+
+/* ---------- compass: turning what the phone reports into a heading ---------- */
+
+/**
+ * The way the top of the phone points, in degrees clockwise from north, from one orientation event.
+ * iPhones give it directly; Android gives it backwards and only on "absolute" events. screenAngle is how far the screen is turned.
+ * Returns null when the event carries no usable heading.
+ */
+export function headingOf(e, screenAngle = 0) {
+  let h = null;
+  if (e && typeof e.webkitCompassHeading === "number") h = e.webkitCompassHeading;
+  else if (e && e.absolute && typeof e.alpha === "number") h = 360 - e.alpha;
+  return h == null || Number.isNaN(h) ? null : norm360(h + (Number(screenAngle) || 0));
+}
+/** One step of the dial easing toward the latest heading, the short way round. Returns the new shown value. */
+export function easeHeading(shown, target) {
+  const diff = ((target - shown + 540) % 360) - 180;
+  return Math.abs(diff) < 0.5 ? target : norm360(shown + diff * 0.3);
+}
+const REL = ["in your face", "on your front right", "from your right", "from behind on your right", "at your back", "from behind on your left", "from your left", "on your front left"];
+/** Where the wind hits you when you face `heading`: a wind from the west, facing north, comes "from your left". */
+export const relWind = (windFrom, heading) => REL[Math.round(norm360(windFrom - heading) / 45) % 8];
