@@ -264,7 +264,7 @@ export function findBall(rgba, w, h, tapX, tapY, opt = {}) {
   };
   collect();
   for (let tries = 0; ex.length > 7000 && tries < 6; tries++) { thr *= 1.25; collect(); }
-  if (ex.length < 12) return null;
+  if (ex.length < 12) return opt.all ? [] : null;
 
   const acc = new Float32Array(w * h);
   for (let j = 0; j < ex.length; j++) for (let s = -1; s <= 1; s += 2) for (let r = rMin; r <= rMax; r++) {
@@ -290,6 +290,7 @@ export function findBall(rgba, w, h, tapX, tapY, opt = {}) {
   for (const c of cands) { if (picked.length >= 8) break; if (picked.every((q) => Math.hypot(q.x - c.x, q.y - c.y) > 4)) picked.push(c); }
 
   let best = null;
+  const found = [];
   const hist = new Float32Array(rMax + 4);
   for (const c of picked) {
     hist.fill(0);
@@ -307,9 +308,10 @@ export function findBall(rgba, w, h, tapX, tapY, opt = {}) {
     // inner rings (an engraved mark, the seam's shadow) can score well too; the ball's own edge is the outermost strong one
     for (let r = rMax; r >= rLow; r--) {
       const s = sup(r);
-      if (s >= 0.6 * top && s >= sup(r - 1) && s >= sup(r + 1)) { if (!best || s > best.score) best = { cx: c.x, cy: c.y, r, score: s }; break; }
+      if (s >= 0.6 * top && s >= sup(r - 1) && s >= sup(r + 1)) { found.push({ cx: c.x, cy: c.y, r, score: s }); if (!best || s > best.score) best = { cx: c.x, cy: c.y, r, score: s }; break; }
     }
   }
+  if (opt.all) return found.filter((f) => f.score >= (opt.minScore ?? 0.2)).sort((a, b) => b.score - a.score);
   return best && best.score >= (opt.minScore ?? 0.3) ? best : null;
 }
 
@@ -544,4 +546,54 @@ export function focal35FromPhoto(buf) {
 /** How far the camera was from the ball, in millimeters, from the lens and how big the ball looks. */
 export function cameraDistanceMm(ballMm, rPx, fPx) {
   return ballMm > 0 && rPx > 0 && fPx > 0 ? (fPx * ballMm) / (2 * rPx) : null;
+}
+
+/**
+ * The whole "tap the ball" job, start to finish.
+ * grab(x, y, w, h, outW, outH, full) returns RGBA pixels for that patch of the photo, in working-photo coordinates;
+ * full = read it from the original photo instead of the shrunk working copy. k = original pixels per working pixel.
+ * A busy scene (a keyboard, a tackle tray) is full of edges, so the rough search looks through three window sizes
+ * around the tap and offers several candidate circles. Each candidate then has to pass the exact edge fit, which only
+ * accepts a clean round outline. Of the ones that pass and contain the tap, the outermost good one is the ball.
+ * Pass guess (a circle) to skip the search and just fit from there. Returns the fit in working pixels, or null.
+ */
+export function locateBall(grab, W, H, tap, lens, k = 1, guess = null) {
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const fine = (g) => {
+    const half = Math.min(g.r * 1.35, W / 2, H / 2), x0 = clamp(g.cx - half, 0, W - 2 * half), y0 = clamp(g.cy - half, 0, H - 2 * half);
+    const D = Math.max(64, Math.min(Math.round(half * 2 * k), 1000)), s2 = D / (half * 2);
+    const data = grab(x0, y0, half * 2, half * 2, D, D, true);
+    const inC = (c) => ({ cx: (c.cx - x0) * s2, cy: (c.cy - y0) * s2, r: c.r * s2 });
+    const L = lens ? { f: lens.f ? lens.f * s2 : null, fRange: lens.fRange ? lens.fRange.map((v) => v * s2) : null, ppx: (lens.ppx - x0) * s2, ppy: (lens.ppy - y0) * s2 } : null;
+    // look a fifth of the radius either side of the rough guess, then tighten; never less than a few pixels, so small balls work too
+    const first = inC(g);
+    let f = fitBallRim(rimPoints(data, D, D, first, { band: Math.max(0.2, 8 / first.r) }), first, L);
+    if (!f.ok) return null;
+    const near = { cx: f.cx, cy: f.cy, r: (f.a + f.b) / 2 };
+    f = fitBallRim(rimPoints(data, D, D, near, { band: Math.max(0.07, 6 / near.r) }), near, L);
+    if (!f.ok) return null;
+    return { auto: true, cx: x0 + f.cx / s2, cy: y0 + f.cy / s2, r: f.r / s2, a: f.a / s2, b: f.b / s2, rot: f.rot, rms: f.rms / s2, used: f.used, total: f.total, lensFrom: f.lensFrom };
+  };
+  if (guess) return fine(guess);
+  const long = Math.max(W, H), cands = [];
+  for (const frac of [0.08, 0.16, 0.32]) {
+    const side = Math.round(clamp(frac * long, 160, Math.min(W, H))), N = Math.min(220, side), s = N / side;
+    const x0 = clamp(Math.round(tap.x - side / 2), 0, W - side), y0 = clamp(Math.round(tap.y - side / 2), 0, H - side);
+    for (const c of findBall(grab(x0, y0, side, side, N, N, false), N, N, (tap.x - x0) * s, (tap.y - y0) * s, { all: true }))
+      cands.push({ cx: x0 + c.cx / s, cy: y0 + c.cy / s, r: c.r / s, score: c.score });
+  }
+  cands.sort((a, b) => b.score - a.score);
+  const tried = [], passed = [];
+  for (const g of cands) {
+    if (tried.length >= 9) break;
+    if (Math.hypot(tap.x - g.cx, tap.y - g.cy) > g.r * 1.15) continue;                                   // the tap has to be on it
+    if (tried.some((t) => Math.hypot(t.cx - g.cx, t.cy - g.cy) < 0.15 * g.r && Math.abs(t.r / g.r - 1) < 0.15)) continue; // already tried this one
+    tried.push(g);
+    const f = fine(g);
+    if (f && Math.hypot(tap.x - f.cx, tap.y - f.cy) <= f.a * 1.08 && !passed.some((q) => Math.hypot(q.cx - f.cx, q.cy - f.cy) < 0.1 * f.a && Math.abs(q.a / f.a - 1) < 0.1)) passed.push(f);
+  }
+  if (!passed.length) return null;
+  const share = (f) => f.used / f.total, top = Math.max(...passed.map(share));
+  passed.sort((a, b) => b.a - a.a);
+  return passed.find((f) => share(f) >= 0.8 * top);
 }

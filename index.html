@@ -371,9 +371,9 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <div id="toast" role="status" hidden></div>
 
 <script type="module">
-import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, findBall, fitBallRim, fitCircle, fitErrFor, fmtLength, cameraDistanceMm, focal35FromPhoto, focalPx, lensFactor, rimPoints, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize } from "./ruler-core.js";
+import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, fitCircle, fitErrFor, fmtLength, cameraDistanceMm, focal35FromPhoto, focalPx, lensFactor, locateBall, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize } from "./ruler-core.js";
 
-const VERSION = "lr-v8"; // keep in step with sw.js
+const VERSION = "lr-v9"; // keep in step with sw.js
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -658,28 +658,14 @@ function grab(source, sx, sy, sw, sh, dw, dh) {
   x.drawImage(source, sx, sy, sw, sh, 0, 0, dw, dh);
   return x.getImageData(0, 0, dw, dh).data;
 }
+// One patch of the photo as pixels: from the original when full detail is wanted, else from the shrunk working copy.
+function grabPatch(x, y, w, h, dw, dh, full) {
+  const orig = full && ed.src, k = orig ? ed.k : 1;
+  return grab(orig ? ed.src : ed.img, x * k, y * k, w * k, h * k, dw, dh);
+}
+// Tap on the ball (or a rough circle around it) in, exact outline out. All the looking is done in ruler-core.js.
 function snapBall(tap, guess) {
-  const W = ed.img.width, H = ed.img.height;
-  let g = guess;
-  if (!g) {
-    const side = Math.min(Math.round(0.3 * Math.max(W, H)), W, H), x0 = clamp(Math.round(tap.x - side / 2), 0, W - side), y0 = clamp(Math.round(tap.y - side / 2), 0, H - side), N = 240, s = N / side;
-    const c = findBall(grab(ed.img, x0, y0, side, side, N, N), N, N, (tap.x - x0) * s, (tap.y - y0) * s);
-    if (!c) return null;
-    g = { cx: x0 + c.cx / s, cy: y0 + c.cy / s, r: c.r / s };
-  }
-  const half = Math.min(g.r * 1.35, W / 2, H / 2), x0 = clamp(g.cx - half, 0, W - 2 * half), y0 = clamp(g.cy - half, 0, H - 2 * half);
-  const k = ed.src ? ed.k : 1, D = Math.max(64, Math.min(Math.round(half * 2 * k), 1000)), s2 = D / (half * 2);
-  const data = grab(ed.src || ed.img, x0 * k, y0 * k, half * 2 * k, half * 2 * k, D, D);
-  const inC = (c) => ({ cx: (c.cx - x0) * s2, cy: (c.cy - y0) * s2, r: c.r * s2 });
-  const lens = { f: ed.lens.f ? ed.lens.f * s2 : null, fRange: ed.lens.fRange.map((v) => v * s2), ppx: (ed.lens.ppx - x0) * s2, ppy: (ed.lens.ppy - y0) * s2 };
-  // look a fifth of the radius either side of the rough guess, then tighten; never less than a few pixels, so small balls work too
-  const first = inC(g);
-  let f = fitBallRim(rimPoints(data, D, D, first, { band: Math.max(0.2, 8 / first.r) }), first, lens);
-  if (!f.ok) return null;
-  const near = { cx: f.cx, cy: f.cy, r: (f.a + f.b) / 2 };
-  f = fitBallRim(rimPoints(data, D, D, near, { band: Math.max(0.07, 6 / near.r) }), near, lens);
-  if (!f.ok) return null;
-  return { auto: true, cx: x0 + f.cx / s2, cy: y0 + f.cy / s2, r: f.r / s2, a: f.a / s2, b: f.b / s2, rot: f.rot, rms: f.rms / s2, used: f.used, total: f.total, lensFrom: f.lensFrom };
+  return locateBall(grabPatch, ed.img.width, ed.img.height, tap, ed.lens, ed.src ? ed.k : 1, guess || null);
 }
 
 function openEditor(photo) {

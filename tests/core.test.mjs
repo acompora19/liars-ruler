@@ -2,7 +2,7 @@
 import {
   MM_PER_IN, arcDeg, bendSpot, cardName, cleanBallMm, dragRim, fitCircle, fitErrFor, fmtLength, fmtNumber, fmtPlusMinus,
   kasaFit, measure, mmPerPx, pathPx, stripToDiameter, workSize, cleanBallNumber, cleanBalls, nextBallNumber, tagUrl, webappUrl,
-  findBall, rimPoints, fitBallRim, lensFactor, focalPx, focal35FromJpeg, focal35FromPhoto, cameraDistanceMm,
+  findBall, rimPoints, fitBallRim, locateBall, lensFactor, focalPx, focal35FromJpeg, focal35FromPhoto, cameraDistanceMm,
 } from "../ruler-core.js";
 
 let failed = 0, ran = 0;
@@ -223,6 +223,40 @@ function snap(img, w, h, guess, lens) {
   check("a hand-placed circle on that ball is 7% too big until the lens correction is applied", hand.r / want > 1.06 && Math.abs(hand.r * lensFactor(hand, lens) / want - 1) < 0.01, `hand circle ${hand.r.toFixed(1)} px, corrected ${(hand.r * lensFactor(hand, lens)).toFixed(1)} px`);
   void fc;
   check("no lens info or a centered ball means no correction", lensFactor({ cx: 5, cy: 5 }, null) === 1 && Math.abs(lensFactor({ cx: 2000, cy: 1500 }, { f: F, ppx: 2000, ppy: 1500 }) - 1) < 1e-12);
+}
+{
+  // The whole tap-to-fit job on a busy scene: a small ball in front of rows of yellow and dark "keys", in a big photo.
+  const W = 900, H = 700, t = { cx: 452.3, cy: 371.8, r: 34.6 };
+  const keys = (x, y) => y > 300 && y < 372 && Math.floor(x / 19) % 2 === 0 && Math.floor(y / 19) % 2 === 0;
+  const rand = rng(31), img = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let c = y < 372 ? [150, 150, 158] : [40, 36, 36];
+    if (keys(x, y)) c = Math.floor(x / 38) % 2 ? [232, 196, 60] : [70, 70, 76];
+    const d = Math.hypot(x - t.cx, y - t.cy) - t.r, cover = Math.max(0, Math.min(1, 0.5 - d));   // soft one-pixel edge
+    const ball = y < t.cy ? [232, 190, 40] : [122, 30, 36], o = (y * W + x) * 4;
+    for (let k = 0; k < 3; k++) img[o + k] = c[k] * (1 - cover) + ball[k] * cover + gauss(rand) * 2.5;
+    img[o + 3] = 255;
+  }
+  const grab = (x, y, w, h, dw, dh) => {
+    const out = new Uint8ClampedArray(dw * dh * 4), sx = w / dw, sy = h / dh, n = Math.max(1, Math.min(4, Math.round(sx)));
+    for (let j = 0; j < dh; j++) for (let i = 0; i < dw; i++) for (let k = 0; k < 3; k++) {
+      let s = 0;
+      for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) {
+        const fx = Math.min(W - 1.001, Math.max(0, x + (i + (u + 0.5) / n) * sx - 0.5)), fy = Math.min(H - 1.001, Math.max(0, y + (j + (v + 0.5) / n) * sy - 0.5));
+        const xi = Math.floor(fx), yi = Math.floor(fy), ax = fx - xi, ay = fy - yi, p = (yi * W + xi) * 4 + k, q = p + W * 4;
+        s += (img[p] * (1 - ax) + img[p + 4] * ax) * (1 - ay) + (img[q] * (1 - ax) + img[q + 4] * ax) * ay;
+      }
+      out[(j * dw + i) * 4 + k] = s / (n * n);
+    }
+    return out;
+  };
+  const lens = { f: null, fRange: [focalPx(20, W, H), focalPx(400, W, H)], ppx: W / 2, ppy: H / 2 };
+  let worst = 0, missed = 0;
+  for (const [dx, dy] of [[0, 0], [10, -8], [-12, 9], [5, 14]]) { const f = locateBall(grab, W, H, { x: t.cx + dx, y: t.cy + dy }, lens, 1); if (!f) missed++; else worst = Math.max(worst, Math.abs(f.r - t.r)); }
+  check("tap-to-fit finds a small ball in front of a busy keyboard-like background, from four tap spots", missed === 0 && worst < 0.4, `missed ${missed} of 4, worst radius miss ${worst.toFixed(2)} px`);
+  check("a tap on the busy background, away from the ball, finds nothing", locateBall(grab, W, H, { x: 200, y: 336 }, lens, 1) === null && locateBall(grab, W, H, { x: 700, y: 550 }, lens, 1) === null);
+  const g = locateBall(grab, W, H, null, lens, 1, { cx: t.cx + 3, cy: t.cy - 2, r: t.r - 4 });
+  check("starting from a sloppy hand circle it lands on the same edge", !!g && Math.abs(g.r - t.r) < 0.4, g ? `radius off ${(g.r - t.r).toFixed(2)} px` : "no fit");
 }
 check("focal length in pixels: 26 mm on a 4000 x 3000 photo is about 3004", near(focalPx(26, 4000, 3000), 3004.6, 0.5) && focalPx(0, 4000, 3000) === null);
 {
