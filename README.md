@@ -35,7 +35,9 @@ A fish in the net or on the deck works too: lay the ball touching it and shoot f
 - **Fish turned toward or away from the camera.** It reads short: about 1.5% at 10 degrees and 6% at 20 degrees.
 - **Fish sagging or curled.** A straight nose-to-tail line reads short. Add bend points so the line follows the body.
 
-The ± the app shows only covers how well the circle fits the ball. It can't see any of the three above.
+The ± the app shows has two parts: how well the outline fits the ball, and an allowance for the ball sitting an inch nearer or farther than the fish. The second part depends on how far away the camera was, which the app works out from the lens and how big the ball looks (when a photo has no lens info it assumes an ordinary 1× lens). Up close the range is wide and the app says so; from 8 feet it is about 1%. It can't see a fish turned away from the camera or a sagging fish.
+
+**The foolproof way to hold the ball:** don't hold it. Let it hang on its cord from the hand that's under the fish (or from the jaw gripper). Gravity puts it beside the fish, at the fish's distance, with no fingers over its edge.
 
 ## Putting it on the iPhone
 
@@ -116,6 +118,7 @@ What's known as of Dec 16, 2026. All of it comes from user reports on the web. N
 
 ## Checked on the iPhone
 
+- Dec 18, 2026 (v4): the same stand read **9.3 in** (3.3% long) with the ball moved beside it, shot from about 2.3 ft looking down. From that close an inch of ball position is 3.6%, so the two readings (8.7 and 9.3) are the ball sitting about an inch in front and then about an inch behind the measured edge, in the camera's line of sight. Not confirmed on the original photos. A 9 in object forces a close shot; a 40 in fish at 2× is shot from about 7 ft, where an inch is about 1.2%.
 - Dec 18, 2026 (v4): a 9 in stand read **8.7 in** (3.3% short) with the ball sitting on the counter **in front of** it, shot from about 2.5 to 3 ft. The auto fit worked first try. The miss matches the ball's middle being about an inch closer to the camera than the edge being measured (1 in ÷ 30 in ≈ 3.3%), so it is a ball-placement error, not a fitting error. The photo arrived with no lens info ("lens worked out from the ball").
 
 - Dec 16, 2026: with airplane mode on, the Home Screen app opened (version `lr-v2`). An earlier try failed with "Safari can't open the page" before the Home Screen app had been opened once with signal; Safari visits don't count, because the two keep separate storage.

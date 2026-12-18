@@ -373,7 +373,7 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <script type="module">
 import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, findBall, fitBallRim, fitCircle, fitErrFor, fmtLength, cameraDistanceMm, focal35FromPhoto, focalPx, lensFactor, rimPoints, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize } from "./ruler-core.js";
 
-const VERSION = "lr-v5"; // keep in step with sw.js
+const VERSION = "lr-v6"; // keep in step with sw.js
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -618,21 +618,33 @@ function currentMeasure() {
   // An auto fit already allows for the lens. A hand-placed circle gets the lens correction here (when the photo says which lens).
   const rPx = c.auto ? c.r : c.r * lensFactor(c, ed.lens);
   const fitErrPx = c.auto ? Math.max(0.7, 2 * c.rms) : ed.mode === "tap" ? fitErrFor(ed.fit) : FIT_ERR_PX;
-  return measure({ ballMm: curBall().mm, rPx, points: ed.pts, fitErrPx });
+  const m = measure({ ballMm: curBall().mm, rPx, points: ed.pts, fitErrPx });
+  if (!m) return null;
+  // The honest range has two parts: how well the circle fits, and the ball not being exactly at the fish's distance.
+  m.zAssumed = !lensKnown();
+  m.zMm = cameraDistanceMm(curBall().mm, rPx, m.zAssumed ? focalPx(26, ed.img.width, ed.img.height) : ed.lens.f);
+  m.pmFitMm = m.pmMm; m.pmMm = Math.hypot(m.pmFitMm, m.mm * POSE_MM / m.zMm);
+  return m;
 }
-// Which lens the reading assumed. When the photo carries no lens info, say what kind of file arrived, so the cause can be tracked down.
+// The lens comes from the photo's own info. When a photo has none, the fit works the lens out from the ball's outline,
+// and the distance estimate below assumes an ordinary 1x phone lens (26 mm), which is the cautious choice.
+function setLens() {
+  const fpx = (mm) => focalPx(mm, ed.img.width, ed.img.height);
+  ed.lens = { f: ed.f35 ? fpx(ed.f35) : null, fRange: [fpx(20), fpx(400)], ppx: ed.img.width / 2, ppy: ed.img.height / 2 };
+}
+const lensKnown = () => { const c = currentCircle(); return !!ed.f35 && !(c && c.auto && c.lensFrom !== "photo"); };
+// Which lens the reading assumed. When the photo carries no lens info, name the kind of file that arrived, so the cause can be tracked down.
 const lensText = () => {
-  const c = currentCircle();
   if (!ed.f35) return `no lens info in the photo (${ed.kind})`;
-  return c && c.auto && c.lensFrom !== "photo" ? `photo says ${ed.f35} mm lens, ball's outline disagreed` : `${ed.f35} mm lens`;
+  return lensKnown() ? `${ed.f35} mm lens` : `photo says ${ed.f35} mm lens, ball's outline disagreed`;
 };
-// How far away the camera was, when the photo says which lens it used. That sets how much a ball in front of the fish costs.
+// How far the camera was from the ball. That decides what an inch of ball position costs, and it goes into the ± range.
+const POSE_MM = 25.4; // the ± allows for the ball being this much nearer or farther than the fish
 function poseNote(m) {
-  const c = currentCircle(), z = c && ed.f35 && !(c.auto && c.lensFrom !== "photo") ? cameraDistanceMm(curBall().mm, m.ballPx / 2, ed.lens.f) : null;
-  if (!z) return "The ± only covers how well the circle fits the ball. A ball in front of the fish reads short; one behind it reads long.";
-  return S.units === "cm"
-    ? `Camera about ${(z / 1000).toFixed(1)} m from the ball. Every centimeter the ball sits in front of the fish reads ${(1000 / z).toFixed(1)}% short.`
-    : `Camera about ${(z / 304.8).toFixed(1)} ft from the ball. Every inch the ball sits in front of the fish reads ${(2540 / z).toFixed(1)}% short.`;
+  const z = m.zMm, far = S.units === "cm" ? `${(z / 1000).toFixed(1)} m` : `${(z / 304.8).toFixed(1)} ft`, guess = m.zAssumed ? " (if shot at 1×)" : "";
+  const each = S.units === "cm" ? `a centimeter of ball position is ${(1000 / z).toFixed(1)}%` : `an inch of ball position is ${(2540 / z).toFixed(1)}%`;
+  if (z < 1500) return `Camera only about ${far} from the ball${guess}. From this close, ${each}, so the range is wide. Step back and zoom in for a tighter number.`;
+  return `Camera about ${far} from the ball${guess}. The ± allows for the ball sitting ${S.units === "cm" ? "2.5 cm" : "an inch"} nearer or farther than the fish.`;
 }
 
 /* find the ball's edge: a quick look around the tap on the shrunk photo, then an exact fit on the original at full detail */
@@ -667,11 +679,10 @@ function snapBall(tap, guess) {
 }
 
 function openEditor(photo) {
-  const img = photo.canvas, fpx = (mm) => focalPx(mm, img.width, img.height);
+  const img = photo.canvas;
   Object.assign(ed, { open: true, img, src: photo.src, url: photo.url, k: photo.src.naturalWidth / img.width, f35: photo.f35, kind: photo.kind,
-    lens: { f: photo.f35 ? fpx(photo.f35) : null, fRange: [fpx(20), fpx(400)], ppx: img.width / 2, ppy: img.height / 2 },
     stage: "ball", located: false, auto: null, manual: false, mode: "drag", circle: null, edge: [], fit: null, pts: [], order: [], gesture: null, loupe: null });
-  ed.pointers.clear();
+  ed.pointers.clear(); setLens();
   $("editor").hidden = false; document.body.classList.add("locked"); $("toast").hidden = true;
   cancelArmed = false; $("edCancel").textContent = "Cancel";
   paintMode(ed.mode);
@@ -908,7 +919,7 @@ function syncPanel() {
     $("ballHint").textContent = hint;
     const px = c ? 2 * (c.auto ? c.b : c.r) : 0, small = c && px < 100 && ed.located;
     $("ballWarn").hidden = !small;
-    if (small) $("ballWarn").textContent = `The ball is only ${Math.round(px)} pixels across, so this reading will be rough. Next time move closer or zoom in.`;
+    if (small) $("ballWarn").textContent = `The ball is only ${Math.round(px)} pixels across, so this reading will be rough. Next time zoom in with the 2× lens instead of stepping closer.`;
     $("toFish").disabled = !c || !ed.located;
     $("toFish").textContent = auto ? "Looks right: mark the fish" : "Next: mark the fish";
     $("goManual").hidden = !auto;
