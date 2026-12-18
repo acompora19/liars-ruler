@@ -22,7 +22,7 @@ For legal size limits or slot rules, measure on a real measuring board. This app
 The usual shot is the grip-and-grin: whoever caught the fish holds it up with the ball next to it, and someone else takes the picture.
 
 1. Hold the fish side-on to the camera, level and as straight as you can.
-2. Hold the ball right against the fish, the same distance from the camera.
+2. Hold the ball beside the fish, just under its belly or over its back, the same distance from the camera. Not on the side facing the camera: there its middle sits an inch or more in front of the fish.
 3. Keep fingers off the ball's edge. Let it hang from its cord, or pinch it from behind, so most of its outline shows. If a hand hides part of it, use "Tap the edge" and tap only the parts you can see.
 4. Step back and use the 2× lens, phone at the fish's height, aimed square at its middle.
 5. Get the whole fish and the whole ball in frame.
@@ -115,6 +115,8 @@ What's known as of Dec 16, 2026. All of it comes from user reports on the web. N
 - `hardware/`: print guide for the Bobber ball. The design scripts (`bobber.py`, `nfcball.py`) still need copying in from the 3D Print project.
 
 ## Checked on the iPhone
+
+- Dec 18, 2026 (v4): a 9 in stand read **8.7 in** (3.3% short) with the ball sitting on the counter **in front of** it, shot from about 2.5 to 3 ft. The auto fit worked first try. The miss matches the ball's middle being about an inch closer to the camera than the edge being measured (1 in ÷ 30 in ≈ 3.3%), so it is a ball-placement error, not a fitting error. The photo arrived with no lens info ("lens worked out from the ball").
 
 - Dec 16, 2026: with airplane mode on, the Home Screen app opened (version `lr-v2`). An earlier try failed with "Safari can't open the page" before the Home Screen app had been opened once with signal; Safari visits don't count, because the two keep separate storage.
 

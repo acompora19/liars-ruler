@@ -2,7 +2,7 @@
 import {
   MM_PER_IN, arcDeg, bendSpot, cardName, cleanBallMm, dragRim, fitCircle, fitErrFor, fmtLength, fmtNumber, fmtPlusMinus,
   kasaFit, measure, mmPerPx, pathPx, stripToDiameter, workSize, cleanBallNumber, cleanBalls, nextBallNumber, tagUrl, webappUrl,
-  findBall, rimPoints, fitBallRim, lensFactor, focalPx, focal35FromJpeg,
+  findBall, rimPoints, fitBallRim, lensFactor, focalPx, focal35FromJpeg, focal35FromPhoto, cameraDistanceMm,
 } from "../ruler-core.js";
 
 let failed = 0, ran = 0;
@@ -236,6 +236,14 @@ check("focal length in pixels: 26 mm on a 4000 x 3000 photo is about 3004", near
     return b.buffer;
   };
   check("reads the lens from a photo's info, either byte order", focal35FromJpeg(make(true, 52)) === 52 && focal35FromJpeg(make(false, 26)) === 26);
+  {
+    // An iPhone HEIC keeps the same info block, just not where a JPEG does. Bury one in other bytes and find it.
+    const block = new Uint8Array(make(false, 52)).subarray(12), file = new Uint8Array(4000);
+    for (let i = 0; i < file.length; i++) file[i] = (i * 37 + 11) & 0xFF;
+    file.set([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63], 0); file.set(block, 2501);
+    check("finds the lens in a photo that isn't a JPEG (an iPhone HEIC)", focal35FromPhoto(file.buffer) === 52 && focal35FromPhoto(make(true, 26)) === 26 && focal35FromPhoto(new Uint8Array(3000).buffer) === null);
+  }
+  check("camera distance from the lens and the ball's size: 26 mm lens, ball 175 px across on a 4000 x 3000 photo, about 2.8 ft", near(cameraDistanceMm(50.2, 87.5, focalPx(26, 4000, 3000)), 862, 2) && cameraDistanceMm(50, 80, null) === null);
   check("no lens info, or not a JPEG, gives null instead of a guess", focal35FromJpeg(new Uint8Array([0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]).buffer) === null && focal35FromJpeg(make(true, 0)) === null && focal35FromJpeg(new ArrayBuffer(4)) === null);
 }
 

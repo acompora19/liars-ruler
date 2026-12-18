@@ -313,6 +313,7 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
     </div>
     <div id="pFish" style="display:grid;gap:8px" hidden>
       <div class="reading" id="reading" hidden><span class="num" id="rNum"></span><span class="unit" id="rUnit"></span><span class="pm" id="rPm"></span><span class="sub" id="rSub"></span></div>
+      <p class="hint" id="fishNote" style="font-size:.88rem;min-height:0;color:var(--muted)" hidden></p>
       <p class="hint" id="fishHint"></p>
       <p class="warn" id="fishWarn" hidden></p>
       <div class="row"><button class="btn quiet" id="backBall" type="button">Back</button><button class="btn quiet" id="addBend" type="button">+ Bend point</button><button class="btn quiet" id="undoPt" type="button">Undo</button></div>
@@ -356,13 +357,13 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <template id="tipsTpl">
   <ol class="tips">
     <li><span>Hold the fish <strong>side-on to the camera</strong>, level and as straight as you can.</span></li>
-    <li><span>Hold the ball <strong>right against the fish</strong>, the same distance from the camera. Not out in front, not tucked behind.</span></li>
+    <li><span>Hold the ball <strong>beside the fish</strong>, just under its belly or over its back, the same distance from the camera. Not on the side facing the camera.</span></li>
     <li><span>Keep <strong>fingers off the ball's edge</strong>. Let it hang from its cord or pinch it from behind, so most of its round outline shows.</span></li>
     <li><span>Whoever takes the photo: <strong>step back and use the 2× lens</strong>, phone at the fish's height, aimed square at its middle. Skip the 0.5× wide lens; it bends straight lines near the edges.</span></li>
     <li><span>Get the <strong>whole fish and the whole ball in frame</strong>, with the fish filling most of it.</span></li>
     <li><span>Fish in the net or on the deck instead? <strong>Lay the ball touching it</strong> and shoot from straight above.</span></li>
   </ol>
-  <p class="fine"><strong>Why the ball has to stay with the fish:</strong> a ball closer to the camera than the fish makes the fish read short. A ball behind the fish makes it read long.</p>
+  <p class="fine"><strong>Why beside and not in front:</strong> a ball closer to the camera than the fish makes the fish read short. A ball behind the fish makes it read long. From 3 feet away, one inch in front costs about 3%.</p>
   <p class="hint" style="margin-top:8px">For legal size limits or slot rules, measure on a real measuring board. This app is for logging and bragging.</p>
 </template>
 
@@ -370,9 +371,9 @@ details ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}
 <div id="toast" role="status" hidden></div>
 
 <script type="module">
-import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, findBall, fitBallRim, fitCircle, fitErrFor, fmtLength, focal35FromJpeg, focalPx, lensFactor, rimPoints, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize } from "./ruler-core.js";
+import { SPECIES, FIT_ERR_PX, DEFAULT_BALL_MM, bendSpot, cardName, cleanBallMm, cleanBallNumber, cleanBalls, dragRim, findBall, fitBallRim, fitCircle, fitErrFor, fmtLength, cameraDistanceMm, focal35FromPhoto, focalPx, lensFactor, rimPoints, fmtNumber, fmtPlusMinus, measure, nextBallNumber, otherUnits, stripToDiameter, tagUrl, webappUrl, workSize } from "./ruler-core.js";
 
-const VERSION = "lr-v4"; // keep in step with sw.js
+const VERSION = "lr-v5"; // keep in step with sw.js
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -589,13 +590,13 @@ async function loadPhoto(file) {
   const url = URL.createObjectURL(file);
   try {
     let f35 = null;
-    try { f35 = focal35FromJpeg(await file.slice(0, 262144).arrayBuffer()); } catch {}
+    try { f35 = focal35FromPhoto(await file.slice(0, 786432).arrayBuffer()); } catch {}
     const img = new Image(); img.decoding = "async";
     await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error("decode")); img.src = url; });
     const { w, h } = workSize(img.naturalWidth, img.naturalHeight);
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, w, h);
-    return { canvas: c, src: img, url, f35 };
+    return { canvas: c, src: img, url, f35, kind: (file.type || "unknown type").replace("image/", "") };
   } catch (err) { URL.revokeObjectURL(url); throw err; }
 }
 
@@ -619,7 +620,20 @@ function currentMeasure() {
   const fitErrPx = c.auto ? Math.max(0.7, 2 * c.rms) : ed.mode === "tap" ? fitErrFor(ed.fit) : FIT_ERR_PX;
   return measure({ ballMm: curBall().mm, rPx, points: ed.pts, fitErrPx });
 }
-const lensText = () => { const c = currentCircle(); return c && c.auto ? (c.lensFrom === "photo" ? `${ed.f35} mm lens` : "lens worked out from the ball") : ed.f35 ? `${ed.f35} mm lens` : "no lens info"; };
+// Which lens the reading assumed. When the photo carries no lens info, say what kind of file arrived, so the cause can be tracked down.
+const lensText = () => {
+  const c = currentCircle();
+  if (!ed.f35) return `no lens info in the photo (${ed.kind})`;
+  return c && c.auto && c.lensFrom !== "photo" ? `photo says ${ed.f35} mm lens, ball's outline disagreed` : `${ed.f35} mm lens`;
+};
+// How far away the camera was, when the photo says which lens it used. That sets how much a ball in front of the fish costs.
+function poseNote(m) {
+  const c = currentCircle(), z = c && ed.f35 && !(c.auto && c.lensFrom !== "photo") ? cameraDistanceMm(curBall().mm, m.ballPx / 2, ed.lens.f) : null;
+  if (!z) return "The ± only covers how well the circle fits the ball. A ball in front of the fish reads short; one behind it reads long.";
+  return S.units === "cm"
+    ? `Camera about ${(z / 1000).toFixed(1)} m from the ball. Every centimeter the ball sits in front of the fish reads ${(1000 / z).toFixed(1)}% short.`
+    : `Camera about ${(z / 304.8).toFixed(1)} ft from the ball. Every inch the ball sits in front of the fish reads ${(2540 / z).toFixed(1)}% short.`;
+}
 
 /* find the ball's edge: a quick look around the tap on the shrunk photo, then an exact fit on the original at full detail */
 function grab(source, sx, sy, sw, sh, dw, dh) {
@@ -654,7 +668,7 @@ function snapBall(tap, guess) {
 
 function openEditor(photo) {
   const img = photo.canvas, fpx = (mm) => focalPx(mm, img.width, img.height);
-  Object.assign(ed, { open: true, img, src: photo.src, url: photo.url, k: photo.src.naturalWidth / img.width, f35: photo.f35,
+  Object.assign(ed, { open: true, img, src: photo.src, url: photo.url, k: photo.src.naturalWidth / img.width, f35: photo.f35, kind: photo.kind,
     lens: { f: photo.f35 ? fpx(photo.f35) : null, fRange: [fpx(20), fpx(400)], ppx: img.width / 2, ppy: img.height / 2 },
     stage: "ball", located: false, auto: null, manual: false, mode: "drag", circle: null, edge: [], fit: null, pts: [], order: [], gesture: null, loupe: null });
   ed.pointers.clear();
@@ -910,6 +924,7 @@ function syncPanel() {
       $("rPm").textContent = `± ${fmtPlusMinus(m.pmMm, S.units)}`;
       $("rSub").textContent = `${fmtLength(m.mm, otherUnits(S.units))} · ${typeWord()} · ball ${curBall().n}, ${Math.round(m.ballPx)} px across · ${currentCircle().auto ? "auto fit" : "hand fit"} · ${lensText()}`;
     }
+    $("fishNote").hidden = !m; if (m) $("fishNote").textContent = poseNote(m);
     $("fishWarn").hidden = !(m && m.small);
     if (m && m.small) $("fishWarn").textContent = "The ball is small in this photo, so the range is wide.";
     $("addBend").disabled = n < 2; $("undoPt").disabled = n === 0; $("toSave").disabled = !m;

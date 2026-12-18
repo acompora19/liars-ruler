@@ -502,3 +502,41 @@ export function focal35FromJpeg(buf) {
   } catch {}
   return null;
 }
+
+/**
+ * Lens info from any photo file. JPEGs are read the proper way; for other kinds (an iPhone HEIC, say) the camera's info block
+ * is found by its signature, wherever it sits in the first part of the file. Returns the 35 mm-equivalent focal length or null.
+ */
+export function focal35FromPhoto(buf) {
+  const direct = focal35FromJpeg(buf);
+  if (direct) return direct;
+  try {
+    const v = new DataView(buf instanceof ArrayBuffer ? buf : buf.buffer, buf.byteOffset || 0, buf.byteLength), n = v.byteLength;
+    for (let t = 0; t + 16 < n; t++) {
+      const a = v.getUint8(t);
+      if (a !== 0x49 && a !== 0x4D) continue;
+      const le = a === 0x49;
+      if (v.getUint8(t + 1) !== a || v.getUint16(t + 2, le) !== 42 || v.getUint32(t + 4, le) !== 8) continue;
+      const u16 = (p) => v.getUint16(p, le), u32 = (p) => v.getUint32(p, le);
+      const find = (ifd, tag) => {
+        if (ifd + 2 > n) return null;
+        const c = u16(ifd);
+        if (c > 200) return null;
+        for (let i = 0; i < c; i++) { const e = ifd + 2 + i * 12; if (e + 12 > n) return null; if (u16(e) === tag) return e; }
+        return null;
+      };
+      const ptr = find(t + 8, 0x8769);
+      if (ptr == null) continue;
+      const e = find(t + u32(ptr + 8), 0xA405);
+      if (e == null) continue;
+      const type = u16(e + 2), val = type === 3 ? u16(e + 8) : type === 4 ? u32(e + 8) : 0;
+      if (val > 0 && val < 2000) return val;
+    }
+  } catch {}
+  return null;
+}
+
+/** How far the camera was from the ball, in millimeters, from the lens and how big the ball looks. */
+export function cameraDistanceMm(ballMm, rPx, fPx) {
+  return ballMm > 0 && rPx > 0 && fPx > 0 ? (fPx * ballMm) / (2 * rPx) : null;
+}
