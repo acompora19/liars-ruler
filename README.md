@@ -118,7 +118,7 @@ A big open lake gets rough sooner than these numbers; a sheltered bay, later.
 - **Wind onto a shore: a rule of thumb**, labelled as one.
 - **Solunar times (moon overhead and underfoot): tradition.** Shown because anglers ask for them, with a line saying they aren't proven.
 
-**How good the sun and moon math is.** Checked against the astral and ephem astronomy libraries for Wawa, Ontario (Jun 24, 2026) and Columbus, Ohio (Dec 18, 2026): sun times within 1 minute, moonrise, moonset, overhead and underfoot within 12 minutes, moon phase within 1%.
+**How good the sun and moon math is.** Checked against the astral and ephem astronomy libraries for Wawa, Ontario (Jun 24, 2026) and Columbus, Ohio (Dec 18, 2026): sun times within 1 minute, moonrise, moonset, overhead and underfoot within 12 minutes, and the share of the moon that is lit within 2 points (76% against 76%, and 67% against 65%).
 
 **Typical weight.** `typicalWeightLb` in `ruler-core.js` uses the average length-to-weight lines for Michigan fish: log10(pounds) = a + b × log10(inches of total length), with a / b of -3.85333 / 3.14178 for northern pike, -3.53280 / 3.03606 for walleye, -3.31934 / 3.02635 for smallmouth bass and -3.43162 / 3.12735 for largemouth bass. Source: Schneider, Laarman and Gowing, [Length-Weight Relationships](https://www2.dnr.state.mi.us/Publications/PDFS/IFR/manual/SMII%20Chapter17.pdf), chapter 17 of the Manual of Fisheries Survey Methods II, Michigan DNR Fisheries Special Report 25 (2000), table 17.1. The test reproduces the chapter's own worked example (a 20 in largemouth bass, 4.34 lb). It is an average: a fat or thin fish can be well off it, it isn't printed on the card, and it is only shown for total length. No line for saugeye.
 
